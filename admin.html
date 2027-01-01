@@ -2820,12 +2820,35 @@
         if (e.key === 'Escape') closeOverlays();
       });
 
-      // Boot: Check server session cookie
+      // Boot: ALWAYS require the password whenever /admin is opened.
+      // Any leftover session cookie from a previous visit is immediately revoked & cleared.
+      showAuthScreen();
+      pwInput.value = '';
       api('/api/admin/session').then(function (s) {
-        if (s && s.authenticated) showAdminApp();
-        else showAuthScreen();
+        if (s && s.authenticated) {
+          return api('/api/admin/logout', { method: 'POST' }).catch(function () {}).finally(function () {
+            state.csrfToken = '';
+            showAuthScreen();
+          });
+        }
       }).catch(function () {
         showAuthScreen();
+      });
+
+      // Prevent browser Back/Forward cache (bfcache) from restoring an unlocked dashboard
+      window.addEventListener('pageshow', function (e) {
+        if (e.persisted) {
+          pwInput.value = '';
+          showAuthScreen();
+          api('/api/admin/session').then(function (s) {
+            if (s && s.authenticated) {
+              return api('/api/admin/logout', { method: 'POST' }).catch(function () {}).finally(function () {
+                state.csrfToken = '';
+                showAuthScreen();
+              });
+            }
+          }).catch(function () {});
+        }
       });
     })();
   </script>

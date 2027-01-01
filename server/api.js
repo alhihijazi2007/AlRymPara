@@ -13,7 +13,7 @@ const UPLOADS_DIR = path.join(ROOT_DIR, 'public', 'images', 'uploads');
 const SESSION_COOKIE = 'alrym_admin_session';
 const CSRF_COOKIE = 'alrym_csrf';
 const VISITOR_COOKIE = 'alrym_vid';
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const SESSION_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours max active tab session
 const MAX_FAILED_ATTEMPTS = 5;
 const MAX_GLOBAL_FAILED_LOGINS = 25;
 const LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
@@ -945,7 +945,7 @@ export async function handleApiRequest(req, res) {
         { authenticated: Boolean(sid), csrfToken },
         {
           ...corsHeaders,
-          'Set-Cookie': buildCookie(CSRF_COOKIE, csrfToken, { maxAgeSec: SESSION_TTL_MS / 1000, httpOnly: false, req })
+          'Set-Cookie': buildCookie(CSRF_COOKIE, csrfToken, { httpOnly: false, req })
         },
         true
       );
@@ -1042,8 +1042,8 @@ export async function handleApiRequest(req, res) {
         {
           ...corsHeaders,
           'Set-Cookie': [
-            buildCookie(SESSION_COOKIE, signed, { maxAgeSec: SESSION_TTL_MS / 1000, httpOnly: true, req }),
-            buildCookie(CSRF_COOKIE, csrfToken, { maxAgeSec: SESSION_TTL_MS / 1000, httpOnly: false, req })
+            buildCookie(SESSION_COOKIE, signed, { httpOnly: true, req }),
+            buildCookie(CSRF_COOKIE, csrfToken, { httpOnly: false, req })
           ]
         },
         true
