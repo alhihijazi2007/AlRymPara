@@ -7064,7 +7064,8 @@
       var primaryNav = document.getElementById('primaryNav');
       var navGlidePill = document.getElementById('navGlidePill');
       var navButtons = primaryNav ? Array.prototype.slice.call(primaryNav.querySelectorAll('button')) : [];
-      var navActiveCat = 'Skincare';
+      var navActiveCat = null;
+      var navClickLockUntil = 0;
       var navPillAnim = null;
       var navPillRect = { x: 0, w: 0, ready: false };
 
@@ -7078,8 +7079,21 @@
 
       function markNavTarget(btn) {
         for (var i = 0; i < navButtons.length; i++) {
-          navButtons[i].classList.toggle('is-pill-target', navButtons[i] === btn);
+          navButtons[i].classList.toggle('is-pill-target', Boolean(btn) && navButtons[i] === btn);
         }
+      }
+
+      function clearNavPill() {
+        navActiveCat = null;
+        markNavTarget(null);
+        if (navPillAnim) {
+          navPillAnim.cancel();
+          navPillAnim = null;
+        }
+        if (navGlidePill) {
+          navGlidePill.classList.remove('is-visible');
+        }
+        navPillRect.ready = false;
       }
 
       function glideNavPill(btn, options) {
@@ -7155,12 +7169,17 @@
       }
 
       function syncNavActive(key, squashClick) {
+        if (!key) {
+          clearNavPill();
+          return;
+        }
         var matched = navButtons.find(function (b) {
           if (key === 'Contact') return b.hasAttribute('data-jump-footer');
           if (key === 'perfumes' || key === 'devices') return b.getAttribute('data-jump-section') === key;
           return b.getAttribute('data-jump-cat') === key;
         });
         if (matched) {
+          if (squashClick) navClickLockUntil = performance.now() + 700;
           navActiveCat = key;
           glideNavPill(matched, { squashClick: !!squashClick });
         }
@@ -7168,12 +7187,13 @@
 
       if (primaryNav && navButtons.length) {
         window.addEventListener('resize', function () {
+          if (!navActiveCat) return;
           var targetBtn = navButtons.find(function (b) {
             if (navActiveCat === 'Contact') return b.hasAttribute('data-jump-footer');
             if (navActiveCat === 'perfumes' || navActiveCat === 'devices') return b.getAttribute('data-jump-section') === navActiveCat;
             return b.getAttribute('data-jump-cat') === navActiveCat;
-          }) || navButtons[0];
-          glideNavPill(targetBtn, { instant: true });
+          });
+          if (targetBtn) glideNavPill(targetBtn, { instant: true });
         });
       }
 
@@ -9216,6 +9236,32 @@
           }
         }
 
+        // 6) TOP NAV SCROLL-SPY (no black pill on first hero page; highlights active section or clicked choice)
+        if (primaryNav && navButtons.length && performance.now() >= navClickLockUntil) {
+          var probeY = vh * 0.36;
+          var perfumesEl = document.getElementById('perfumes');
+          var devicesEl = document.getElementById('devices');
+          var footerElSpy = document.getElementById('footer');
+          var atBottom = (window.scrollY + vh) >= (document.documentElement.scrollHeight - 40);
+          var spyKey = null;
+
+          if (atBottom || (footerElSpy && footerElSpy.getBoundingClientRect().top <= vh * 0.58 && window.scrollY > 120)) {
+            spyKey = 'Contact';
+          } else if (devicesEl && devicesEl.getBoundingClientRect().top <= probeY && devicesEl.getBoundingClientRect().bottom > probeY) {
+            spyKey = 'devices';
+          } else if (perfumesEl && perfumesEl.getBoundingClientRect().top <= probeY && perfumesEl.getBoundingClientRect().bottom > probeY) {
+            spyKey = 'perfumes';
+          } else if (productsSec) {
+            var prBox = productsSec.getBoundingClientRect();
+            if (prBox.top <= probeY && prBox.bottom > probeY) spyKey = 'Skincare';
+          }
+
+          if (spyKey !== navActiveCat) {
+            if (spyKey) syncNavActive(spyKey, false);
+            else clearNavPill();
+          }
+        }
+
         return needsMoreFrames;
       }
 
@@ -9257,9 +9303,7 @@
 
       function runEntranceTimeline() {
         hero.classList.remove('is-loading');
-        if (navButtons.length) {
-          glideNavPill(navButtons[0], { instant: true });
-        }
+        clearNavPill();
         if (reducedMotion || typeof Element.prototype.animate !== 'function') return;
 
         var easeOut = 'cubic-bezier(0.16, 1, 0.3, 1)';
