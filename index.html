@@ -2215,23 +2215,28 @@
       top: 16px;
       right: 16px;
       bottom: 16px;
-      width: min(440px, calc(100vw - 32px));
+      width: min(460px, calc(100vw - 32px));
       z-index: 80;
       border-radius: 24px;
-      background: rgba(244, 246, 239, 0.94);
+      background: rgba(244, 246, 239, 0.96);
       border: 1px solid rgba(30, 50, 39, 0.16);
       backdrop-filter: blur(24px);
       -webkit-backdrop-filter: blur(24px);
-      padding: 24px;
+      padding: 22px 22px 20px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
       visibility: hidden;
       opacity: 0;
       pointer-events: none;
       transform-origin: calc(100% - 28px) 18px;
       transform: scale(1);
       will-change: transform, opacity, border-radius;
+      transition: width 0.42s var(--ease-editorial);
+    }
+
+    .drawer.is-wide {
+      width: min(560px, calc(100vw - 32px));
     }
 
     .drawer.open {
@@ -2249,14 +2254,16 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding-bottom: 14px;
+      padding-bottom: 12px;
       border-bottom: 1px solid var(--card-border);
+      flex: 0 0 auto;
     }
 
     .drawer-brand {
       display: flex;
       align-items: center;
       gap: 10px;
+      min-width: 0;
     }
 
     .drawer-brand svg {
@@ -2267,9 +2274,14 @@
     }
 
     .drawer-brand h2 {
-      font-size: 18px;
-      font-weight: 500;
+      font-family: var(--font-brand);
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
       color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .drawer-close {
@@ -2281,7 +2293,79 @@
       background: transparent;
       color: var(--ink);
       font-size: 20px;
+      line-height: 1;
       cursor: pointer;
+      flex: 0 0 auto;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .drawer-close:hover {
+      background: rgba(30, 50, 39, 0.06);
+      border-color: rgba(30, 50, 39, 0.28);
+    }
+
+    /* 3-Step Order Progress Strip */
+    .order-steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(30, 50, 39, 0.06);
+      border: 1px solid rgba(30, 50, 39, 0.08);
+      flex: 0 0 auto;
+    }
+
+    .order-step-btn {
+      appearance: none;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--ink-soft);
+      font-family: var(--font-brand);
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      padding: 7px 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: background-color 0.24s ease, color 0.24s ease;
+      white-space: nowrap;
+    }
+
+    .order-step-btn .step-num {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      border: 1px solid currentColor;
+      font-size: 10px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+    }
+
+    .order-step-btn.is-active {
+      background: var(--ink);
+      color: var(--ink-light);
+    }
+
+    .order-step-btn.is-active .step-num {
+      border-color: rgba(242, 244, 236, 0.55);
+      background: rgba(242, 244, 236, 0.14);
+    }
+
+    .order-step-btn.is-done {
+      color: #1B6B46;
+    }
+
+    .order-step-btn:disabled {
+      opacity: 0.45;
+      cursor: default;
     }
 
     .drawer-body {
@@ -2291,15 +2375,150 @@
       flex-direction: column;
       gap: 12px;
       padding-right: 4px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .drawer-body::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .drawer-body::-webkit-scrollbar-thumb {
+      background: rgba(30, 50, 39, 0.18);
+      border-radius: 999px;
     }
 
     .bag-empty {
       margin: auto 0;
       text-align: center;
       color: var(--ink-soft);
-      font-size: 14px;
+      font-size: 13.5px;
       line-height: 1.6;
-      padding: 28px 12px;
+      padding: 24px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .bag-empty-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: 1px solid rgba(30, 50, 39, 0.14);
+      background: rgba(255, 255, 255, 0.72);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-soft);
+    }
+
+    .last-fatoura-card {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid rgba(27, 107, 70, 0.24);
+      text-align: left;
+    }
+
+    .last-fatoura-card strong {
+      display: block;
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    .last-fatoura-card span {
+      display: block;
+      font-size: 11.5px;
+      color: var(--ink-soft);
+      margin-top: 2px;
+    }
+
+    .bag-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .bag-mini-toggle {
+      display: inline-flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(30, 50, 39, 0.06);
+      border: 1px solid rgba(30, 50, 39, 0.1);
+    }
+
+    .bag-mini-toggle button {
+      appearance: none;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--ink-soft);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      cursor: pointer;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .bag-mini-toggle button.is-active {
+      background: #FFFFFF;
+      color: var(--ink);
+      border: 1px solid rgba(30, 50, 39, 0.12);
+    }
+
+    .bag-clear-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-soft);
+      font-size: 11.5px;
+      font-weight: 500;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+      padding: 4px;
+    }
+
+    .bag-clear-btn:hover {
+      color: #A63A2E;
+    }
+
+    .free-ship-box {
+      padding: 10px 13px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.7);
+      border: 1px solid rgba(30, 50, 39, 0.1);
+      font-size: 12px;
+      color: var(--ink-soft);
+    }
+
+    .free-ship-box.is-unlocked {
+      background: rgba(27, 107, 70, 0.08);
+      border-color: rgba(27, 107, 70, 0.24);
+      color: #1B6B46;
+      font-weight: 500;
+    }
+
+    .free-ship-track {
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(30, 50, 39, 0.1);
+      overflow: hidden;
+      margin-top: 7px;
+    }
+
+    .free-ship-fill {
+      height: 100%;
+      background: #1B6B46;
+      border-radius: 999px;
+      transition: width 0.35s var(--ease-editorial);
     }
 
     .bag-row {
@@ -2307,35 +2526,105 @@
       grid-template-columns: 60px 1fr auto;
       align-items: center;
       gap: 12px;
-      padding: 12px;
+      padding: 11px;
       border-radius: 16px;
-      background: rgba(255, 255, 255, 0.72);
+      background: rgba(255, 255, 255, 0.8);
       border: 1px solid rgba(30, 50, 39, 0.1);
     }
 
     .bag-row img {
       width: 60px;
-      height: 68px;
+      height: 66px;
       border-radius: 10px;
-      object-fit: cover;
+      object-fit: contain;
+      background: #FFFFFF;
+      border: 1px solid rgba(30, 50, 39, 0.06);
+      padding: 4px;
+    }
+
+    .bag-info {
+      min-width: 0;
     }
 
     .bag-row strong {
       display: block;
-      font-size: 14px;
-      font-weight: 500;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.3;
+    }
+
+    .bag-row .bag-meta {
+      display: block;
+      font-size: 11.5px;
+      color: var(--ink-soft);
+      margin-top: 2px;
+    }
+
+    .bag-price-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 5px;
+      font-family: var(--font-num);
+      font-size: 13px;
+      font-weight: 600;
       color: var(--ink);
     }
 
-    .bag-row span {
-      font-size: 12px;
+    .bag-price-line s {
+      font-size: 11px;
+      font-weight: 400;
       color: var(--ink-soft);
+    }
+
+    .bag-price-line .is-tbd {
+      font-family: var(--font-ui);
+      font-size: 11px;
+      font-weight: 600;
+      color: #8A6A1F;
+      background: rgba(155, 138, 62, 0.14);
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .bag-actions-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    .bag-remove-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-soft);
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 6px;
+    }
+
+    .bag-remove-btn:hover {
+      color: #A63A2E;
+      background: rgba(166, 58, 46, 0.08);
     }
 
     .bag-qty {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
+    }
+
+    .bag-qty span {
+      min-width: 18px;
+      text-align: center;
+      font-family: var(--font-num);
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink);
     }
 
     .qty-btn {
@@ -2343,33 +2632,687 @@
       height: 26px;
       border-radius: 50%;
       border: 1px solid rgba(30, 50, 39, 0.22);
-      background: transparent;
+      background: #FFFFFF;
       color: var(--ink);
       cursor: pointer;
       font-size: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .qty-btn:hover {
+      border-color: var(--ink);
+      background: rgba(30, 50, 39, 0.05);
+    }
+
+    /* Checkout Form (Step 2) */
+    .co-summary-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(30, 50, 39, 0.12);
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+
+    .co-summary-strip button {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #1B6B46;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .co-form {
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .co-group-label {
+      font-family: var(--font-brand);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-soft);
+      margin-bottom: -4px;
+    }
+
+    .co-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .co-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .co-field label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .co-field label .req {
+      color: #1B6B46;
+    }
+
+    .co-field label .opt {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--ink-soft);
+    }
+
+    .co-input,
+    .co-textarea,
+    .co-select {
+      width: 100%;
+      border-radius: 14px;
+      border: 1px solid rgba(30, 50, 39, 0.2);
+      background: #FFFFFF;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 13.5px;
+      padding: 10px 13px;
+      outline: none;
+      transition: border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .co-input,
+    .co-select {
+      height: 42px;
+    }
+
+    .co-textarea {
+      min-height: 68px;
+      resize: vertical;
+      line-height: 1.45;
+    }
+
+    .co-input:focus,
+    .co-textarea:focus,
+    .co-select:focus {
+      border-color: #1B6B46;
+    }
+
+    .co-input[aria-invalid="true"],
+    .co-textarea[aria-invalid="true"],
+    .co-select[aria-invalid="true"] {
+      border-color: #A63A2E;
+      background: rgba(166, 58, 46, 0.04);
+    }
+
+    .co-err {
+      font-size: 11.5px;
+      color: #A63A2E;
+      min-height: 0;
+    }
+
+    .co-alert {
+      padding: 10px 13px;
+      border-radius: 12px;
+      background: rgba(166, 58, 46, 0.09);
+      border: 1px solid rgba(166, 58, 46, 0.26);
+      color: #8E2C22;
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+
+    .co-choice-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .co-choice-grid.cols-3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .co-choice {
+      appearance: none;
+      text-align: left;
+      border-radius: 14px;
+      border: 1px solid rgba(30, 50, 39, 0.16);
+      background: rgba(255, 255, 255, 0.72);
+      color: var(--ink);
+      padding: 10px 11px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .co-choice strong {
+      font-size: 12.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .co-choice span {
+      font-size: 11px;
+      color: var(--ink-soft);
+    }
+
+    .co-choice.is-active {
+      border-color: #1B6B46;
+      background: rgba(27, 107, 70, 0.09);
+    }
+
+    .co-choice.is-active strong {
+      color: #134E33;
+    }
+
+    .co-loc-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .co-gps-btn {
+      appearance: none;
+      border: 1px solid rgba(27, 107, 70, 0.34);
+      background: rgba(27, 107, 70, 0.08);
+      color: #134E33;
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .co-gps-btn:hover {
+      background: rgba(27, 107, 70, 0.14);
+      border-color: #1B6B46;
+    }
+
+    .co-gps-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .co-pin-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      border: 1px solid rgba(27, 107, 70, 0.3);
+      font-size: 11.5px;
+      color: #134E33;
+      font-weight: 600;
+    }
+
+    .co-pin-badge a {
+      color: #1B6B46;
+      text-decoration: underline;
+    }
+
+    .co-pin-badge button {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #A63A2E;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .co-pickup-card {
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(27, 107, 70, 0.08);
+      border: 1px solid rgba(27, 107, 70, 0.22);
+      font-size: 12.5px;
+      color: var(--ink);
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .co-pickup-card a {
+      color: #1B6B46;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      width: fit-content;
+    }
+
+    .co-breakdown {
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.8);
+      border: 1px solid rgba(30, 50, 39, 0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 12.5px;
+      color: var(--ink-soft);
+    }
+
+    .co-breakdown-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .co-breakdown-row strong {
+      font-family: var(--font-num);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .co-breakdown-row.is-total {
+      padding-top: 8px;
+      margin-top: 2px;
+      border-top: 1px solid rgba(30, 50, 39, 0.12);
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .co-breakdown-row.is-total strong {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .co-breakdown-note {
+      font-size: 11px;
+      color: #8A6A1F;
+      line-height: 1.4;
+      padding-top: 2px;
+    }
+
+    /* Official Fatoura / Invoice Sheet (Step 3) */
+    .fatoura-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: rgba(27, 107, 70, 0.1);
+      border: 1px solid rgba(27, 107, 70, 0.28);
+      color: #134E33;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .fatoura-sheet {
+      background: #FFFFFF;
+      border: 1px solid rgba(30, 50, 39, 0.18);
+      border-radius: 18px;
+      padding: 20px;
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .fatoura-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 13px;
+      border-bottom: 1px dashed rgba(30, 50, 39, 0.24);
+    }
+
+    .fatoura-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .fatoura-brand svg {
+      width: 28px;
+      height: 36px;
+      color: var(--ink);
+      flex: 0 0 auto;
+    }
+
+    .fatoura-brand strong {
+      display: block;
+      font-family: var(--font-brand);
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--ink);
+    }
+
+    .fatoura-brand span {
+      display: block;
+      font-size: 11px;
+      color: var(--ink-soft);
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+
+    .fatoura-stamp {
+      text-align: right;
+      flex: 0 0 auto;
+    }
+
+    .fatoura-stamp-pill {
+      display: inline-block;
+      font-family: var(--font-brand);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #1B6B46;
+      border: 1px solid rgba(27, 107, 70, 0.36);
+      background: rgba(27, 107, 70, 0.06);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .fatoura-order-id {
+      display: block;
+      font-family: var(--font-num);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-top: 5px;
+    }
+
+    .fatoura-date {
+      display: block;
+      font-size: 10.5px;
+      color: var(--ink-soft);
+      margin-top: 1px;
+    }
+
+    .fatoura-meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 14px;
+      font-size: 12px;
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: #F6F7F2;
+      border: 1px solid rgba(30, 50, 39, 0.08);
+    }
+
+    .fatoura-meta-item label {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--ink-soft);
+      margin-bottom: 2px;
+    }
+
+    .fatoura-meta-item span,
+    .fatoura-meta-item a {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink);
+      line-height: 1.38;
+      word-break: break-word;
+    }
+
+    .fatoura-meta-item a {
+      color: #1B6B46;
+      text-decoration: underline;
+    }
+
+    .fatoura-meta-item.is-full {
+      grid-column: 1 / -1;
+    }
+
+    .fatoura-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .fatoura-table th {
+      text-align: left;
+      font-family: var(--font-brand);
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--ink-soft);
+      padding: 6px 4px 8px;
+      border-bottom: 1px solid rgba(30, 50, 39, 0.16);
+    }
+
+    .fatoura-table th:nth-child(2),
+    .fatoura-table td:nth-child(2) {
+      text-align: center;
+      width: 40px;
+    }
+
+    .fatoura-table th:nth-child(3),
+    .fatoura-table td:nth-child(3),
+    .fatoura-table th:nth-child(4),
+    .fatoura-table td:nth-child(4) {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .fatoura-table td {
+      padding: 9px 4px;
+      border-bottom: 1px solid rgba(30, 50, 39, 0.08);
+      vertical-align: top;
+      color: var(--ink);
+    }
+
+    .fatoura-table td small {
+      display: block;
+      font-size: 10.5px;
+      color: var(--ink-soft);
+      margin-top: 1px;
+    }
+
+    .fatoura-totals {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 4px;
+    }
+
+    .fatoura-tot-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--ink-soft);
+    }
+
+    .fatoura-tot-row strong {
+      font-family: var(--font-num);
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .fatoura-tot-row.is-grand {
+      margin-top: 4px;
+      padding-top: 10px;
+      border-top: 1px dashed rgba(30, 50, 39, 0.28);
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .fatoura-tot-row.is-grand strong {
+      font-size: 22px;
+      font-weight: 700;
+      color: #134E33;
+    }
+
+    .fatoura-foot-note {
+      border-top: 1px solid rgba(30, 50, 39, 0.08);
+      padding-top: 10px;
+      font-size: 11px;
+      color: var(--ink-soft);
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    .fatoura-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .fatoura-sec-btn {
+      appearance: none;
+      height: 38px;
+      border-radius: 999px;
+      border: 1px solid rgba(30, 50, 39, 0.2);
+      background: #FFFFFF;
+      color: var(--ink);
+      font-family: var(--font-brand);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .fatoura-sec-btn:hover {
+      background: rgba(30, 50, 39, 0.05);
+      border-color: var(--ink);
+    }
+
+    .fatoura-sec-btn.is-full {
+      grid-column: 1 / -1;
     }
 
     .drawer-foot {
-      padding-top: 14px;
+      padding-top: 12px;
       border-top: 1px solid var(--card-border);
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
+      flex: 0 0 auto;
     }
 
     .drawer-total-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 14px;
+      font-size: 13.5px;
       color: var(--ink-soft);
     }
 
     .drawer-total-row strong {
       font-family: var(--font-num);
-      font-size: 24px;
-      font-weight: 400;
+      font-size: 22px;
+      font-weight: 500;
       color: var(--ink);
+    }
+
+    .drawer-foot-actions {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .drawer-back-btn {
+      appearance: none;
+      height: 46px;
+      padding: 0 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(30, 50, 39, 0.24);
+      background: #FFFFFF;
+      color: var(--ink);
+      font-family: var(--font-brand);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+
+    .drawer-primary-btn {
+      flex: 1;
+      height: 46px;
+      justify-content: center;
+    }
+
+    .drawer-primary-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Official Print Layout for Fatoura / PDF Export */
+    @media print {
+      body > *:not(#shopDrawer) {
+        display: none !important;
+      }
+      html, body {
+        background: #FFFFFF !important;
+        overflow: visible !important;
+        height: auto !important;
+      }
+      .drawer,
+      .drawer.open,
+      .drawer.is-wide {
+        position: static !important;
+        width: 100% !important;
+        max-width: 720px !important;
+        margin: 0 auto !important;
+        padding: 12px !important;
+        background: #FFFFFF !important;
+        border: none !important;
+        backdrop-filter: none !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        transform: none !important;
+        display: block !important;
+      }
+      .drawer-head,
+      .order-steps,
+      .drawer-foot,
+      .fatoura-banner,
+      .fatoura-actions {
+        display: none !important;
+      }
+      .drawer-body {
+        overflow: visible !important;
+        padding: 0 !important;
+      }
+      .fatoura-sheet {
+        border: 1px solid #C9D0C2 !important;
+        padding: 28px !important;
+        border-radius: 12px !important;
+      }
     }
 
     /* =========================================================================
@@ -2956,17 +3899,38 @@
         max-width: 100vw;
       }
 
-      /* Native iOS-style frosted bottom-sheet Cart Drawer on Phones */
-      .drawer {
+      /* Native iOS-style frosted bottom-sheet Cart & Checkout Drawer on Phones */
+      .drawer,
+      .drawer.is-wide {
         top: auto;
         left: 8px;
         right: 8px;
         bottom: 8px;
         width: auto;
-        max-height: 82svh;
+        max-height: 92dvh;
         border-radius: 26px;
-        padding: 20px 18px calc(18px + env(safe-area-inset-bottom));
+        padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
         transform: scale(1);
+      }
+
+      .co-row-2,
+      .co-choice-grid.cols-3,
+      .fatoura-meta-grid,
+      .fatoura-actions {
+        grid-template-columns: 1fr;
+      }
+
+      .fatoura-head {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .fatoura-stamp {
+        text-align: left;
+      }
+
+      .fatoura-sheet {
+        padding: 15px;
       }
 
       .drawer.open {
@@ -3662,9 +4626,9 @@
     </div>
   </footer>
 
-  <!-- Frosted Sage Shopping Bag Drawer -->
+  <!-- Frosted Sage Shopping Bag / Checkout / Fatoura Drawer -->
   <div class="drawer-scrim" id="drawerScrim"></div>
-  <aside class="drawer" id="shopDrawer" aria-label="Al-Rym Para shopping bag" aria-hidden="true">
+  <aside class="drawer" id="shopDrawer" aria-label="Al-Rym Para shopping bag and checkout" aria-hidden="true">
     <div class="drawer-head">
       <div class="drawer-brand">
         <svg viewBox="0 0 36 48" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3676,21 +4640,60 @@
           <path d="M18 30.5c-5-1.2-8.4-4-9.2-7.8 4.2.4 7.5 3.2 9.2 7.8z" />
           <path d="M18 30.5c5-1.2 8.4-4 9.2-7.8-4.2.4-7.5 3.2 9.2 7.8z" />
         </svg>
-        <h2>Your Al-Rym Para Bag</h2>
+        <h2 id="drawerTitle">Your Al-Rym Para Bag</h2>
       </div>
       <button class="drawer-close" id="closeDrawerBtn" type="button" aria-label="Close">&times;</button>
     </div>
 
+    <div class="order-steps" id="orderSteps" role="tablist" aria-label="Order progress">
+      <button class="order-step-btn is-active" type="button" data-step-nav="bag" role="tab">
+        <span class="step-num">1</span><span>Bag</span>
+      </button>
+      <button class="order-step-btn" type="button" data-step-nav="checkout" role="tab">
+        <span class="step-num">2</span><span>Details</span>
+      </button>
+      <button class="order-step-btn" type="button" data-step-nav="fatoura" role="tab">
+        <span class="step-num">3</span><span>Fatoura</span>
+      </button>
+    </div>
+
     <div class="drawer-body" id="drawerBody"></div>
 
-    <div class="drawer-foot">
-      <input id="drawerCustName" type="text" placeholder="Your name (optional, for order tracking)" maxlength="100" style="width:100%; height:40px; border-radius:999px; border:1px solid rgba(30,50,39,0.2); background:#FFFFFF; padding:0 16px; font-family:inherit; font-size:13px; color:#1E3227; outline:none;" />
-      <div class="drawer-total-row">
-        <span>Selected Items</span>
+    <div class="drawer-foot" id="drawerFoot">
+      <div class="drawer-total-row" id="drawerSummaryRow">
+        <span id="drawerSummaryLabel">Selected Items</span>
         <strong id="drawerTotal"><span id="drawerCount">0</span> items</strong>
       </div>
-      <button class="pill pill-dark" id="reserveBtn" type="button" style="width:100%;">Send Order on WhatsApp &rarr;</button>
+      <div class="drawer-foot-actions">
+        <button class="drawer-back-btn" id="drawerBackBtn" type="button" style="display:none;">&larr; Back</button>
+        <button class="pill pill-dark drawer-primary-btn" id="reserveBtn" type="button">Proceed to Checkout &rarr;</button>
+      </div>
     </div>
+
+    <datalist id="lbAreasList">
+      <option value="Beirut"></option>
+      <option value="Achrafieh"></option>
+      <option value="Hamra"></option>
+      <option value="Verdun"></option>
+      <option value="Hazmieh"></option>
+      <option value="Baabda"></option>
+      <option value="Metn"></option>
+      <option value="Jdeideh"></option>
+      <option value="Antelias"></option>
+      <option value="Dbayeh"></option>
+      <option value="Jounieh"></option>
+      <option value="Keserwan"></option>
+      <option value="Jbeil / Byblos"></option>
+      <option value="Batroun"></option>
+      <option value="Tripoli"></option>
+      <option value="Aley"></option>
+      <option value="Chouf"></option>
+      <option value="Saida"></option>
+      <option value="Tyre / Sour"></option>
+      <option value="Nabatieh"></option>
+      <option value="Zahle"></option>
+      <option value="Bekaa"></option>
+    </datalist>
   </aside>
 
   <script>
@@ -6286,6 +7289,10 @@
       var storeSettings = {
         currency: '$',
         whatsappNumber: '96181865489',
+        instagramHandle: 'alrym_pharmacy',
+        mapsUrl: 'https://maps.app.goo.gl/hSMYk6un1inzMHaT6',
+        deliveryFee: 3,
+        freeDeliveryThreshold: 50,
         storeName: 'AL-RYM PARA'
       };
 
@@ -6452,52 +7459,868 @@
       }
 
       /* =======================================================================
-         4. CART / BAG STATE & FROSTED DRAWER (Pre-fills WhatsApp order inquiry)
+         4. FULL ORDERING FLOW: BAG -> CHECKOUT DETAILS -> OFFICIAL FATOURA
       ======================================================================= */
-      var bag = [];
+      var STORAGE_BAG_KEY = 'alrym_bag_v1';
+      var STORAGE_LAST_ORDER_KEY = 'alrym_last_order_v1';
+      var STORAGE_CUSTOMER_KEY = 'alrym_customer_v1';
+
+      var drawerTitle = document.getElementById('drawerTitle');
+      var orderStepsEl = document.getElementById('orderSteps');
+      var drawerFoot = document.getElementById('drawerFoot');
+      var drawerSummaryRow = document.getElementById('drawerSummaryRow');
+      var drawerSummaryLabel = document.getElementById('drawerSummaryLabel');
+      var drawerBackBtn = document.getElementById('drawerBackBtn');
+
+      function lsGet(key, fallback) {
+        try {
+          var raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch (err) {
+          return fallback;
+        }
+      }
+      function lsSet(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (err) {}
+      }
+
+      var bag = (function () {
+        var saved = lsGet(STORAGE_BAG_KEY, []);
+        if (!Array.isArray(saved)) return [];
+        return saved.filter(function (entry) {
+          return entry && entry.item && entry.item.id && Number(entry.qty) > 0;
+        }).map(function (entry) {
+          return { item: entry.item, qty: Math.min(99, Math.max(1, Math.round(Number(entry.qty)))) };
+        });
+      })();
+
+      var lastOrder = lsGet(STORAGE_LAST_ORDER_KEY, null);
+      var activeFatouraOrder = null;
+      var orderStep = 'bag'; // 'bag' | 'checkout' | 'fatoura'
+      var isSubmittingOrder = false;
+      var showManualMapsInput = false;
+      var gpsStatusMsg = '';
+      var checkoutErrors = {};
+      var checkoutServerError = '';
+
+      var savedCust = lsGet(STORAGE_CUSTOMER_KEY, {}) || {};
+      var checkoutState = {
+        customerName: savedCust.customerName || '',
+        customerPhone: savedCust.customerPhone || '',
+        fulfillment: savedCust.fulfillment === 'pickup' ? 'pickup' : 'delivery',
+        city: savedCust.city || '',
+        address: savedCust.address || '',
+        locationUrl: savedCust.locationUrl || '',
+        paymentMethod: savedCust.paymentMethod || 'Cash on Delivery',
+        paymentCurrency: savedCust.paymentCurrency === 'LBP' ? 'LBP' : 'USD',
+        notes: ''
+      };
+
+      function persistBag() {
+        lsSet(STORAGE_BAG_KEY, bag);
+      }
+
+      function persistCustomer() {
+        lsSet(STORAGE_CUSTOMER_KEY, {
+          customerName: checkoutState.customerName,
+          customerPhone: checkoutState.customerPhone,
+          fulfillment: checkoutState.fulfillment,
+          city: checkoutState.city,
+          address: checkoutState.address,
+          locationUrl: checkoutState.locationUrl,
+          paymentMethod: checkoutState.paymentMethod,
+          paymentCurrency: checkoutState.paymentCurrency
+        });
+      }
+
+      function getItemPricing(item) {
+        var regular = Number(item.price) || 0;
+        var disc = item.discountPrice != null && item.discountPrice !== '' ? Number(item.discountPrice) : null;
+        var hasDiscount = disc !== null && disc > 0 && disc < regular;
+        var unit = hasDiscount ? disc : regular;
+        return { regular: regular, unit: unit, hasDiscount: hasDiscount, isPriced: unit > 0 };
+      }
+
+      function fmtCurrencyVal(val, currencyCode) {
+        var n = Number(val) || 0;
+        var cur = currencyCode || storeSettings.currency || '$';
+        if (cur === 'LBP') return Math.round(n).toLocaleString() + ' LBP';
+        return cur + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
 
       function getBagTotals() {
         var qty = 0;
-        bag.forEach(function (entry) { qty += entry.qty; });
-        return { qty: qty };
+        var subtotal = 0;
+        var hasUnpriced = false;
+        bag.forEach(function (entry) {
+          var pr = getItemPricing(entry.item);
+          qty += entry.qty;
+          if (pr.isPriced) subtotal += pr.unit * entry.qty;
+          else hasUnpriced = true;
+        });
+        subtotal = Number(subtotal.toFixed(2));
+        var baseFee = Math.max(0, Number(storeSettings.deliveryFee != null ? storeSettings.deliveryFee : 3));
+        var freeThresh = Math.max(0, Number(storeSettings.freeDeliveryThreshold != null ? storeSettings.freeDeliveryThreshold : 50));
+        var isPickup = checkoutState.fulfillment === 'pickup';
+        var freeUnlocked = !isPickup && freeThresh > 0 && !hasUnpriced && subtotal >= freeThresh;
+        var deliveryFee = qty === 0 || isPickup || freeUnlocked ? 0 : baseFee;
+        var total = Number((subtotal + deliveryFee).toFixed(2));
+        return {
+          qty: qty,
+          subtotal: subtotal,
+          deliveryFee: deliveryFee,
+          baseFee: baseFee,
+          freeThresh: freeThresh,
+          freeUnlocked: freeUnlocked,
+          isPickup: isPickup,
+          hasUnpriced: hasUnpriced,
+          total: total
+        };
       }
 
-      function renderBag() {
-        var totals = getBagTotals();
-        if (totals.qty > 0) {
-          cartCountEl.textContent = '(' + totals.qty + ')';
+      function updateCartBadge() {
+        var qty = 0;
+        bag.forEach(function (e) { qty += e.qty; });
+        if (qty > 0) {
+          cartCountEl.textContent = '(' + qty + ')';
           cartCountEl.classList.add('has-items');
         } else {
           cartCountEl.textContent = '';
           cartCountEl.classList.remove('has-items');
         }
-        drawerCount.textContent = String(totals.qty);
-        drawerTotal.innerHTML = '<span id="drawerCount">' + totals.qty + '</span> ' + (totals.qty === 1 ? 'item' : 'items');
-        drawerCount = document.getElementById('drawerCount');
-        reserveBtn.disabled = totals.qty === 0;
-        reserveBtn.style.opacity = totals.qty === 0 ? '0.45' : '1';
+      }
 
+      function syncStepHeader() {
+        var btns = orderStepsEl ? orderStepsEl.querySelectorAll('[data-step-nav]') : [];
+        var stepOrder = { bag: 0, checkout: 1, fatoura: 2 };
+        var curIdx = stepOrder[orderStep] || 0;
+        btns.forEach(function (btn) {
+          var s = btn.getAttribute('data-step-nav');
+          var idx = stepOrder[s];
+          btn.classList.toggle('is-active', s === orderStep);
+          btn.classList.toggle('is-done', idx < curIdx && orderStep !== 'fatoura');
+          if (s === 'bag') btn.disabled = false;
+          else if (s === 'checkout') btn.disabled = bag.length === 0 || orderStep === 'fatoura';
+          else if (s === 'fatoura') btn.disabled = !activeFatouraOrder && !lastOrder;
+        });
+
+        shopDrawer.classList.toggle('is-wide', orderStep === 'checkout' || orderStep === 'fatoura');
+
+        if (orderStep === 'bag') drawerTitle.textContent = 'Your Al-Rym Para Bag';
+        else if (orderStep === 'checkout') drawerTitle.textContent = 'Checkout & Delivery';
+        else drawerTitle.textContent = 'Official Fatoura';
+      }
+
+      function formatFatouraDate(isoStr) {
+        var d = isoStr ? new Date(isoStr) : new Date();
+        if (isNaN(d.getTime())) return String(isoStr || '');
+        return d.toLocaleString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      }
+
+      function buildFatouraText(order) {
+        var cur = order.currency || storeSettings.currency || '$';
+        var lines = [];
+        lines.push('AL-RYM PARA — OFFICIAL FATOURA');
+        lines.push('Invoice: #' + order.id);
+        lines.push('Date: ' + formatFatouraDate(order.createdAt));
+        lines.push('Status: ' + (order.status || 'Pending Confirmation'));
+        lines.push('----------------------------');
+        lines.push('Customer: ' + order.customerName);
+        if (order.customerPhone) lines.push('Phone: ' + order.customerPhone);
+        lines.push('Type: ' + (order.fulfillment === 'pickup' ? 'In-Store Pickup (Free)' : 'Home Delivery'));
+        if (order.fulfillment !== 'pickup') {
+          lines.push('Area: ' + (order.city || ''));
+          lines.push('Address: ' + (order.address || ''));
+          if (order.locationUrl) lines.push('GPS Pin: ' + order.locationUrl);
+        }
+        lines.push('Payment: ' + (order.paymentMethod || 'Cash on Delivery') + (String(order.paymentMethod || '').indexOf('Cash') === 0 ? ' (' + (order.paymentCurrency || 'USD') + ')' : ''));
+        if (order.notes) lines.push('Notes: ' + order.notes);
+        lines.push('----------------------------');
+        lines.push('ITEMS:');
+        (order.items || []).forEach(function (it, idx) {
+          var unitStr = Number(it.unitPrice) > 0 ? fmtCurrencyVal(it.unitPrice, cur) : 'Confirm price';
+          var totStr = Number(it.unitPrice) > 0 ? fmtCurrencyVal(Number(it.unitPrice) * Number(it.qty), cur) : 'TBD';
+          lines.push((idx + 1) + '. ' + it.name + (it.vol ? ' (' + it.vol + ')' : '') + ' × ' + it.qty + ' — ' + unitStr + ' = ' + totStr);
+        });
+        lines.push('----------------------------');
+        lines.push('Subtotal: ' + (order.hasUnpricedItems && Number(order.subtotal) === 0 ? 'Confirmed by pharmacist' : fmtCurrencyVal(order.subtotal, cur) + (order.hasUnpricedItems ? ' + unpriced items' : '')));
+        lines.push('Delivery: ' + (Number(order.deliveryFee) > 0 ? fmtCurrencyVal(order.deliveryFee, cur) : 'FREE'));
+        if (order.hasUnpricedItems && Number(order.subtotal) === 0) {
+          lines.push('TOTAL DUE: ' + (Number(order.deliveryFee) > 0 ? fmtCurrencyVal(order.deliveryFee, cur) + ' delivery + items confirmed on WhatsApp' : 'Confirmed on WhatsApp'));
+        } else {
+          lines.push('TOTAL DUE: ' + fmtCurrencyVal(order.total, cur) + (order.hasUnpricedItems ? ' + unpriced items' : ''));
+        }
+        lines.push('----------------------------');
+        lines.push('Thank you for ordering from Al-Rym Para!');
+        return lines.join('\n');
+      }
+
+      function renderBagStepHtml(totals) {
         if (bag.length === 0) {
-          drawerBody.innerHTML = '<div class="bag-empty">Your bag is currently empty.<br />Browse Avène, La Roche-Posay, SVR, Ducray &amp; Bioderma and add products to request availability &amp; prices directly on WhatsApp.</div>';
-          return;
+          var lastCard = '';
+          if (lastOrder && lastOrder.id) {
+            lastCard =
+              '<div class="last-fatoura-card">' +
+                '<div>' +
+                  '<strong>Last Fatoura #' + escapeHtml(lastOrder.id) + '</strong>' +
+                  '<span>' + escapeHtml(lastOrder.customerName || '') + ' · ' + escapeHtml(formatFatouraDate(lastOrder.createdAt)) + '</span>' +
+                '</div>' +
+                '<button class="fatoura-sec-btn" type="button" id="openLastFatouraBtn" style="height:34px; padding:0 14px;">View</button>' +
+              '</div>';
+          }
+          return (
+            '<div class="bag-empty">' +
+              '<div class="bag-empty-icon">' +
+                '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>' +
+              '</div>' +
+              '<div>Your bag is currently empty.<br />Browse Avène, La Roche-Posay, SVR, Ducray &amp; Bioderma to build your order and receive an instant fatoura.</div>' +
+              lastCard +
+            '</div>'
+          );
         }
 
-        drawerBody.innerHTML = bag.map(function (entry) {
+        var shipHtml = '';
+        if (!totals.isPickup && totals.freeThresh > 0 && !totals.hasUnpriced) {
+          var remain = Math.max(0, totals.freeThresh - totals.subtotal);
+          var pct = Math.min(100, Math.round((totals.subtotal / totals.freeThresh) * 100));
+          shipHtml = totals.freeUnlocked
+            ? '<div class="free-ship-box is-unlocked">&#10003; Free delivery unlocked on your order!</div>'
+            : '<div class="free-ship-box">Add <strong>' + escapeHtml(fmtCurrencyVal(remain)) + '</strong> more for free delivery across Lebanon.<div class="free-ship-track"><div class="free-ship-fill" style="width:' + pct + '%"></div></div></div>';
+        }
+
+        var toolbarHtml =
+          '<div class="bag-toolbar">' +
+            '<div class="bag-mini-toggle" role="group" aria-label="Fulfillment option">' +
+              '<button type="button" data-bag-fulfill="delivery" class="' + (totals.isPickup ? '' : 'is-active') + '">Delivery</button>' +
+              '<button type="button" data-bag-fulfill="pickup" class="' + (totals.isPickup ? 'is-active' : '') + '">Store Pickup</button>' +
+            '</div>' +
+            '<button class="bag-clear-btn" type="button" id="clearBagBtn">Clear bag</button>' +
+          '</div>';
+
+        var rowsHtml = bag.map(function (entry) {
+          var pr = getItemPricing(entry.item);
+          var priceLine = pr.isPriced
+            ? (pr.hasDiscount
+              ? '<span>' + escapeHtml(fmtCurrencyVal(pr.unit * entry.qty)) + '</span> <s>' + escapeHtml(fmtCurrencyVal(pr.regular * entry.qty)) + '</s>'
+              : '<span>' + escapeHtml(fmtCurrencyVal(pr.unit * entry.qty)) + '</span>')
+            : '<span class="is-tbd">Price confirmed on WhatsApp</span>';
+
           return (
             '<div class="bag-row">' +
               '<img src="' + entry.item.image + '" alt="' + escapeHtml(entry.item.name) + '" />' +
-              '<div>' +
+              '<div class="bag-info">' +
                 '<strong>' + escapeHtml(entry.item.name) + '</strong>' +
-                '<span>' + escapeHtml(entry.item.brand) + ' · ' + escapeHtml(entry.item.vol) + '</span>' +
+                '<span class="bag-meta">' + escapeHtml(entry.item.brand) + (entry.item.vol ? ' · ' + escapeHtml(entry.item.vol) : '') + '</span>' +
+                '<div class="bag-price-line">' + priceLine + '</div>' +
               '</div>' +
-              '<div class="bag-qty">' +
-                '<button class="qty-btn" type="button" data-qty-id="' + escapeHtml(entry.item.id) + '" data-delta="-1" aria-label="Decrease quantity">&minus;</button>' +
-                '<span>' + entry.qty + '</span>' +
-                '<button class="qty-btn" type="button" data-qty-id="' + escapeHtml(entry.item.id) + '" data-delta="1" aria-label="Increase quantity">+</button>' +
+              '<div class="bag-actions-col">' +
+                '<button class="bag-remove-btn" type="button" data-remove-id="' + escapeHtml(entry.item.id) + '" aria-label="Remove item">&times;</button>' +
+                '<div class="bag-qty">' +
+                  '<button class="qty-btn" type="button" data-qty-id="' + escapeHtml(entry.item.id) + '" data-delta="-1" aria-label="Decrease quantity">&minus;</button>' +
+                  '<span>' + entry.qty + '</span>' +
+                  '<button class="qty-btn" type="button" data-qty-id="' + escapeHtml(entry.item.id) + '" data-delta="1" aria-label="Increase quantity">+</button>' +
+                '</div>' +
               '</div>' +
             '</div>'
           );
         }).join('');
+
+        return toolbarHtml + shipHtml + rowsHtml;
+      }
+
+      function errHtml(key) {
+        return checkoutErrors[key] ? '<span class="co-err">' + escapeHtml(checkoutErrors[key]) + '</span>' : '';
+      }
+
+      function renderCheckoutStepHtml(totals) {
+        var isPickup = totals.isPickup;
+        var payOpt = checkoutState.paymentMethod;
+        if (isPickup && payOpt === 'Cash on Delivery') payOpt = 'Cash on Pickup';
+        if (!isPickup && payOpt === 'Cash on Pickup') payOpt = 'Cash on Delivery';
+        checkoutState.paymentMethod = payOpt;
+
+        var subtotalDisplay = totals.hasUnpriced && totals.subtotal === 0
+          ? 'TBD on WhatsApp'
+          : fmtCurrencyVal(totals.subtotal) + (totals.hasUnpriced ? ' + TBD' : '');
+        var deliveryDisplay = isPickup
+          ? 'FREE (Pickup)'
+          : (totals.freeUnlocked || totals.deliveryFee === 0 ? 'FREE' : fmtCurrencyVal(totals.deliveryFee));
+        var totalDisplay = totals.hasUnpriced && totals.subtotal === 0
+          ? (totals.deliveryFee > 0 ? fmtCurrencyVal(totals.deliveryFee) + ' + items' : 'Confirmed on WA')
+          : fmtCurrencyVal(totals.total) + (totals.hasUnpriced ? ' + TBD' : '');
+
+        var locPinHtml = checkoutState.locationUrl
+          ? '<span class="co-pin-badge">&#128205; Pin attached · <a href="' + escapeHtml(checkoutState.locationUrl) + '" target="_blank" rel="noopener noreferrer">View</a> <button type="button" id="removePinBtn" aria-label="Remove location pin">&times;</button></span>'
+          : '';
+
+        var deliveryFields = isPickup
+          ? (
+            '<div class="co-pickup-card">' +
+              '<strong>Ready for pickup at Al-Rym Para, Lebanon</strong>' +
+              '<span>We will confirm your exact pickup readiness &amp; total on WhatsApp shortly after you submit.</span>' +
+              '<a href="' + escapeHtml(storeSettings.mapsUrl || 'https://maps.app.goo.gl/hSMYk6un1inzMHaT6') + '" target="_blank" rel="noopener noreferrer">Open Google Maps Directions &rarr;</a>' +
+            '</div>'
+          )
+          : (
+            '<div class="co-field">' +
+              '<label for="coCity">City / Area <span class="req">*</span></label>' +
+              '<input class="co-input" id="coCity" list="lbAreasList" autocomplete="address-level2" placeholder="Choose or type your city (e.g. Beirut, Saida, Zahle)" value="' + escapeHtml(checkoutState.city) + '" aria-invalid="' + (checkoutErrors.city ? 'true' : 'false') + '" />' +
+              errHtml('city') +
+            '</div>' +
+            '<div class="co-field">' +
+              '<label for="coAddress">Street, Building &amp; Floor <span class="req">*</span></label>' +
+              '<textarea class="co-textarea" id="coAddress" autocomplete="street-address" placeholder="Street name, building, floor, apartment, nearby landmark..." aria-invalid="' + (checkoutErrors.address ? 'true' : 'false') + '">' + escapeHtml(checkoutState.address) + '</textarea>' +
+              errHtml('address') +
+            '</div>' +
+            '<div class="co-field">' +
+              '<label>Map Location Pin <span class="opt">Optional — faster delivery</span></label>' +
+              '<div class="co-loc-row">' +
+                '<button class="co-gps-btn" type="button" id="useGpsBtn">&#128205; Use My Current Location</button>' +
+                '<button class="bag-clear-btn" type="button" id="toggleManualMapBtn">' + (showManualMapsInput ? 'Hide link field' : 'Paste Maps link') + '</button>' +
+                locPinHtml +
+              '</div>' +
+              (gpsStatusMsg ? '<span style="font-size:11.5px; color:var(--ink-soft);">' + escapeHtml(gpsStatusMsg) + '</span>' : '') +
+              (showManualMapsInput
+                ? '<input class="co-input" id="coLocationUrl" type="url" placeholder="https://maps.google.com/..." value="' + escapeHtml(checkoutState.locationUrl) + '" aria-invalid="' + (checkoutErrors.locationUrl ? 'true' : 'false') + '" />'
+                : '') +
+              errHtml('locationUrl') +
+            '</div>'
+          );
+
+        var payMethods = isPickup
+          ? [
+              { id: 'Cash on Pickup', label: 'Pay at Pickup', sub: 'Cash USD / LBP' },
+              { id: 'Whish Money', label: 'Whish Money', sub: 'Transfer on confirm' }
+            ]
+          : [
+              { id: 'Cash on Delivery', label: 'Cash on Delivery', sub: 'Pay at your door' },
+              { id: 'Whish Money', label: 'Whish Money', sub: 'Easy transfer' },
+              { id: 'Card on Delivery', label: 'Card on Delivery', sub: 'POS machine' }
+            ];
+
+        var isCash = payOpt.indexOf('Cash') === 0;
+
+        return (
+          '<div class="co-summary-strip">' +
+            '<span><strong>' + totals.qty + ' ' + (totals.qty === 1 ? 'item' : 'items') + '</strong> · ' + escapeHtml(totalDisplay) + '</span>' +
+            '<button type="button" id="editBagFromCoBtn">Edit bag</button>' +
+          '</div>' +
+          (checkoutServerError ? '<div class="co-alert">' + escapeHtml(checkoutServerError) + '</div>' : '') +
+          '<div class="co-form" id="checkoutFormWrap">' +
+            '<div class="co-group-label">1. Contact Information</div>' +
+            '<div class="co-row-2">' +
+              '<div class="co-field">' +
+                '<label for="coName">Full Name <span class="req">*</span></label>' +
+                '<input class="co-input" id="coName" type="text" autocomplete="name" maxlength="100" placeholder="e.g. Maya Haddad" value="' + escapeHtml(checkoutState.customerName) + '" aria-invalid="' + (checkoutErrors.customerName ? 'true' : 'false') + '" />' +
+                errHtml('customerName') +
+              '</div>' +
+              '<div class="co-field">' +
+                '<label for="coPhone">Phone / WhatsApp <span class="req">*</span></label>' +
+                '<input class="co-input" id="coPhone" type="tel" autocomplete="tel" maxlength="24" placeholder="e.g. 81 865 489" value="' + escapeHtml(checkoutState.customerPhone) + '" aria-invalid="' + (checkoutErrors.customerPhone ? 'true' : 'false') + '" />' +
+                errHtml('customerPhone') +
+              '</div>' +
+            '</div>' +
+
+            '<div class="co-group-label">2. Receiving Method</div>' +
+            '<div class="co-choice-grid">' +
+              '<button type="button" class="co-choice ' + (!isPickup ? 'is-active' : '') + '" data-co-fulfill="delivery">' +
+                '<strong>Home Delivery <span>' + (totals.freeUnlocked ? 'FREE' : fmtCurrencyVal(totals.baseFee)) + '</span></strong>' +
+                '<span>All across Lebanon</span>' +
+              '</button>' +
+              '<button type="button" class="co-choice ' + (isPickup ? 'is-active' : '') + '" data-co-fulfill="pickup">' +
+                '<strong>In-Store Pickup <span>FREE</span></strong>' +
+                '<span>Collect at Al-Rym Para</span>' +
+              '</button>' +
+            '</div>' +
+
+            deliveryFields +
+
+            '<div class="co-group-label">3. Payment Method</div>' +
+            '<div class="co-choice-grid' + (payMethods.length === 3 ? ' cols-3' : '') + '">' +
+              payMethods.map(function (pm) {
+                return (
+                  '<button type="button" class="co-choice ' + (payOpt === pm.id ? 'is-active' : '') + '" data-co-pay="' + escapeHtml(pm.id) + '">' +
+                    '<strong>' + escapeHtml(pm.label) + '</strong>' +
+                    '<span>' + escapeHtml(pm.sub) + '</span>' +
+                  '</button>'
+                );
+              }).join('') +
+            '</div>' +
+
+            (isCash
+              ? (
+                '<div class="co-field">' +
+                  '<label>Preferred Cash Currency</label>' +
+                  '<div class="bag-mini-toggle" style="width:fit-content;">' +
+                    '<button type="button" data-co-cur="USD" class="' + (checkoutState.paymentCurrency === 'USD' ? 'is-active' : '') + '">USD ($)</button>' +
+                    '<button type="button" data-co-cur="LBP" class="' + (checkoutState.paymentCurrency === 'LBP' ? 'is-active' : '') + '">LBP</button>' +
+                  '</div>' +
+                '</div>'
+              )
+              : '') +
+
+            '<div class="co-field">' +
+              '<label for="coNotes">Delivery or Pharmacist Notes <span class="opt">Optional</span></label>' +
+              '<textarea class="co-textarea" id="coNotes" maxlength="400" placeholder="e.g. Call 10 min before arrival, gift wrap, ask about routine...">' + escapeHtml(checkoutState.notes) + '</textarea>' +
+            '</div>' +
+
+            '<div class="co-breakdown">' +
+              '<div class="co-breakdown-row"><span>Subtotal (' + totals.qty + ' ' + (totals.qty === 1 ? 'item' : 'items') + ')</span><strong>' + escapeHtml(subtotalDisplay) + '</strong></div>' +
+              '<div class="co-breakdown-row"><span>Delivery Fee</span><strong>' + escapeHtml(deliveryDisplay) + '</strong></div>' +
+              '<div class="co-breakdown-row is-total"><span>Total Due</span><strong>' + escapeHtml(totalDisplay) + '</strong></div>' +
+              (totals.hasUnpriced ? '<div class="co-breakdown-note">Some items do not have a listed price yet. Our pharmacist will confirm their exact prices on WhatsApp before dispatch.</div>' : '') +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      function renderFatouraStepHtml(order) {
+        if (!order) {
+          return '<div class="bag-empty">No invoice available yet.</div>';
+        }
+        var cur = order.currency || storeSettings.currency || '$';
+        var isPickup = order.fulfillment === 'pickup';
+        var waHandle = storeSettings.whatsappNumber ? '+' + String(storeSettings.whatsappNumber).replace(/^\+/, '') : '+961 81 865 489';
+        var subtotalStr = order.hasUnpricedItems && Number(order.subtotal) === 0
+          ? 'TBD'
+          : fmtCurrencyVal(order.subtotal, cur) + (order.hasUnpricedItems ? ' + TBD' : '');
+        var delivStr = isPickup || Number(order.deliveryFee) === 0 ? 'FREE' : fmtCurrencyVal(order.deliveryFee, cur);
+        var grandStr = order.hasUnpricedItems && Number(order.subtotal) === 0
+          ? (Number(order.deliveryFee) > 0 ? fmtCurrencyVal(order.deliveryFee, cur) + ' + TBD' : 'Confirmed on WA')
+          : fmtCurrencyVal(order.total, cur) + (order.hasUnpricedItems ? ' + TBD' : '');
+
+        var itemsRows = (order.items || []).map(function (it) {
+          var up = Number(it.unitPrice) || 0;
+          var rp = Number(it.regularPrice) || 0;
+          var unitHtml = up > 0
+            ? (rp > up ? escapeHtml(fmtCurrencyVal(up, cur)) + '<small style="text-decoration:line-through;">' + escapeHtml(fmtCurrencyVal(rp, cur)) + '</small>' : escapeHtml(fmtCurrencyVal(up, cur)))
+            : '<small>TBD</small>';
+          var totHtml = up > 0 ? escapeHtml(fmtCurrencyVal(up * Number(it.qty), cur)) : '<small>TBD</small>';
+          return (
+            '<tr>' +
+              '<td>' + escapeHtml(it.name) + (it.vol ? '<small>' + escapeHtml(it.vol) + '</small>' : '') + '</td>' +
+              '<td>' + Number(it.qty) + '</td>' +
+              '<td>' + unitHtml + '</td>' +
+              '<td><strong>' + totHtml + '</strong></td>' +
+            '</tr>'
+          );
+        }).join('');
+
+        return (
+          '<div class="fatoura-banner">&#10003; Order #' + escapeHtml(order.id) + ' confirmed! Your Fatoura is ready below.</div>' +
+          '<article class="fatoura-sheet" id="fatouraSheet">' +
+            '<div class="fatoura-head">' +
+              '<div class="fatoura-brand">' +
+                '<svg viewBox="0 0 36 48" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                  '<ellipse cx="18" cy="24" rx="14.5" ry="20.5" />' +
+                  '<path d="M18 39V10" />' +
+                  '<path d="M18 11c-2.6 2.8-3 6 0 8.5 3-2.5 2.6-5.7 0-8.5z" />' +
+                  '<path d="M18 22c-4.5-1.4-7.5-4.2-8.2-7.8 3.8.5 6.8 3.2 8.2 7.8z" />' +
+                  '<path d="M18 22c4.5-1.4 7.5-4.2 8.2-7.8-3.8.5-6.8 3.2-8.2 7.8z" />' +
+                  '<path d="M18 30.5c-5-1.2-8.4-4-9.2-7.8 4.2.4 7.5 3.2 9.2 7.8z" />' +
+                  '<path d="M18 30.5c5-1.2 8.4-4 9.2-7.8-4.2.4-7.5 3.2 9.2 7.8z" />' +
+                '</svg>' +
+                '<div>' +
+                  '<strong>' + escapeHtml(storeSettings.storeName || 'AL-RYM PARA') + '</strong>' +
+                  '<span>Lebanon · ' + escapeHtml(waHandle) + '<br />@' + escapeHtml(storeSettings.instagramHandle || 'alrym_pharmacy') + '</span>' +
+                '</div>' +
+              '</div>' +
+              '<div class="fatoura-stamp">' +
+                '<span class="fatoura-stamp-pill">FATOURA / INVOICE</span>' +
+                '<span class="fatoura-order-id">#' + escapeHtml(order.id) + '</span>' +
+                '<span class="fatoura-date">' + escapeHtml(formatFatouraDate(order.createdAt)) + '</span>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="fatoura-meta-grid">' +
+              '<div class="fatoura-meta-item"><label>Customer</label><span>' + escapeHtml(order.customerName) + '</span></div>' +
+              '<div class="fatoura-meta-item"><label>Phone</label><span>' + escapeHtml(order.customerPhone || '—') + '</span></div>' +
+              '<div class="fatoura-meta-item"><label>Fulfillment</label><span>' + (isPickup ? 'In-Store Pickup' : 'Home Delivery') + '</span></div>' +
+              '<div class="fatoura-meta-item"><label>Payment</label><span>' + escapeHtml(order.paymentMethod || 'Cash on Delivery') + (String(order.paymentMethod || '').indexOf('Cash') === 0 ? ' (' + escapeHtml(order.paymentCurrency || 'USD') + ')' : '') + '</span></div>' +
+              '<div class="fatoura-meta-item is-full"><label>' + (isPickup ? 'Pickup Location' : 'Delivery Address') + '</label><span>' +
+                escapeHtml((isPickup ? 'Al-Rym Para, Lebanon' : [order.city, order.address].filter(Boolean).join(' — '))) +
+                (order.locationUrl ? ' · <a href="' + escapeHtml(order.locationUrl) + '" target="_blank" rel="noopener noreferrer">Maps Pin &nearr;</a>' : '') +
+              '</span></div>' +
+              (order.notes ? '<div class="fatoura-meta-item is-full"><label>Notes</label><span>' + escapeHtml(order.notes) + '</span></div>' : '') +
+              '<div class="fatoura-meta-item is-full"><label>Order Status</label><span style="color:#1B6B46; font-weight:700;">' + escapeHtml(order.status || 'Pending') + ' — Awaiting WhatsApp Confirmation</span></div>' +
+            '</div>' +
+
+            '<table class="fatoura-table">' +
+              '<thead><tr><th>Product</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead>' +
+              '<tbody>' + itemsRows + '</tbody>' +
+            '</table>' +
+
+            '<div class="fatoura-totals">' +
+              '<div class="fatoura-tot-row"><span>Subtotal</span><strong>' + escapeHtml(subtotalStr) + '</strong></div>' +
+              '<div class="fatoura-tot-row"><span>Delivery Fee</span><strong>' + escapeHtml(delivStr) + '</strong></div>' +
+              '<div class="fatoura-tot-row is-grand"><span>TOTAL DUE</span><strong>' + escapeHtml(grandStr) + '</strong></div>' +
+            '</div>' +
+
+            (order.hasUnpricedItems
+              ? '<div class="co-breakdown-note" style="text-align:center;">Unpriced items (TBD) will be confirmed by our pharmacist before delivery dispatch.</div>'
+              : '') +
+
+            '<div class="fatoura-foot-note">Thank you for choosing ' + escapeHtml(storeSettings.storeName || 'AL-RYM PARA') + '.<br />Please keep invoice <strong>#' + escapeHtml(order.id) + '</strong> for reference &amp; delivery confirmation.</div>' +
+          '</article>' +
+
+          '<div class="fatoura-actions">' +
+            '<button class="fatoura-sec-btn" type="button" id="printFatouraBtn">&#128424; Print / Save PDF</button>' +
+            '<button class="fatoura-sec-btn" type="button" id="copyFatouraBtn">&#128203; Copy Fatoura</button>' +
+            '<button class="fatoura-sec-btn is-full" type="button" id="newOrderBtn">Continue Shopping</button>' +
+          '</div>'
+        );
+      }
+
+      function renderDrawerFooter(totals) {
+        if (orderStep === 'bag') {
+          drawerSummaryRow.style.display = 'flex';
+          drawerBackBtn.style.display = 'none';
+          drawerSummaryLabel.textContent = totals.qty === 0
+            ? 'Selected Items'
+            : (totals.isPickup ? 'Subtotal (Pickup Free)' : (totals.deliveryFee > 0 ? 'Subtotal + Delivery' : 'Total (Free Delivery)'));
+
+          var sumText = totals.qty === 0
+            ? '<span id="drawerCount">0</span> items'
+            : (totals.hasUnpriced && totals.subtotal === 0
+              ? '<span id="drawerCount">' + totals.qty + '</span> ' + (totals.qty === 1 ? 'item' : 'items') + ' · TBD'
+              : escapeHtml(fmtCurrencyVal(totals.total)) + (totals.hasUnpriced ? ' + TBD' : ''));
+          drawerTotal.innerHTML = sumText;
+          drawerCount = document.getElementById('drawerCount');
+
+          reserveBtn.disabled = totals.qty === 0;
+          reserveBtn.textContent = 'Proceed to Checkout \u2192';
+        } else if (orderStep === 'checkout') {
+          drawerSummaryRow.style.display = 'flex';
+          drawerBackBtn.style.display = 'inline-flex';
+          drawerSummaryLabel.textContent = totals.isPickup ? 'Total (Store Pickup)' : 'Total Due';
+          var coTotalTxt = totals.hasUnpriced && totals.subtotal === 0
+            ? (totals.deliveryFee > 0 ? fmtCurrencyVal(totals.deliveryFee) + ' + TBD' : 'Confirmed on WA')
+            : fmtCurrencyVal(totals.total) + (totals.hasUnpriced ? ' + TBD' : '');
+          drawerTotal.textContent = coTotalTxt;
+          reserveBtn.disabled = isSubmittingOrder || totals.qty === 0;
+          reserveBtn.textContent = isSubmittingOrder ? 'Generating Fatoura…' : 'Confirm Order & Get Fatoura \u2192';
+        } else {
+          drawerSummaryRow.style.display = 'none';
+          drawerBackBtn.style.display = 'none';
+          reserveBtn.disabled = !(activeFatouraOrder || lastOrder);
+          reserveBtn.textContent = 'Send Fatoura on WhatsApp \u2192';
+        }
+      }
+
+      function bindStepEvents() {
+        var openLastBtn = document.getElementById('openLastFatouraBtn');
+        if (openLastBtn) {
+          openLastBtn.addEventListener('click', function () {
+            activeFatouraOrder = lastOrder;
+            orderStep = 'fatoura';
+            renderBag(true);
+          });
+        }
+        var clearBtn = document.getElementById('clearBagBtn');
+        if (clearBtn) {
+          clearBtn.addEventListener('click', function () {
+            bag = [];
+            persistBag();
+            renderBag();
+          });
+        }
+        drawerBody.querySelectorAll('[data-bag-fulfill]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            checkoutState.fulfillment = b.getAttribute('data-bag-fulfill');
+            persistCustomer();
+            renderBag();
+          });
+        });
+
+        var editBagBtn = document.getElementById('editBagFromCoBtn');
+        if (editBagBtn) {
+          editBagBtn.addEventListener('click', function () {
+            orderStep = 'bag';
+            renderBag(true);
+          });
+        }
+
+        var coName = document.getElementById('coName');
+        var coPhone = document.getElementById('coPhone');
+        var coCity = document.getElementById('coCity');
+        var coAddress = document.getElementById('coAddress');
+        var coLocationUrl = document.getElementById('coLocationUrl');
+        var coNotes = document.getElementById('coNotes');
+
+        if (coName) coName.addEventListener('input', function () {
+          checkoutState.customerName = coName.value;
+          delete checkoutErrors.customerName;
+          coName.setAttribute('aria-invalid', 'false');
+          persistCustomer();
+        });
+        if (coPhone) coPhone.addEventListener('input', function () {
+          checkoutState.customerPhone = coPhone.value;
+          delete checkoutErrors.customerPhone;
+          coPhone.setAttribute('aria-invalid', 'false');
+          persistCustomer();
+        });
+        if (coCity) coCity.addEventListener('input', function () {
+          checkoutState.city = coCity.value;
+          delete checkoutErrors.city;
+          coCity.setAttribute('aria-invalid', 'false');
+          persistCustomer();
+        });
+        if (coAddress) coAddress.addEventListener('input', function () {
+          checkoutState.address = coAddress.value;
+          delete checkoutErrors.address;
+          coAddress.setAttribute('aria-invalid', 'false');
+          persistCustomer();
+        });
+        if (coLocationUrl) coLocationUrl.addEventListener('input', function () {
+          checkoutState.locationUrl = coLocationUrl.value.trim();
+          delete checkoutErrors.locationUrl;
+          coLocationUrl.setAttribute('aria-invalid', 'false');
+          persistCustomer();
+        });
+        if (coNotes) coNotes.addEventListener('input', function () {
+          checkoutState.notes = coNotes.value;
+        });
+
+        drawerBody.querySelectorAll('[data-co-fulfill]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            checkoutState.fulfillment = b.getAttribute('data-co-fulfill');
+            checkoutErrors = {};
+            persistCustomer();
+            renderBag();
+          });
+        });
+        drawerBody.querySelectorAll('[data-co-pay]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            checkoutState.paymentMethod = b.getAttribute('data-co-pay');
+            persistCustomer();
+            renderBag();
+          });
+        });
+        drawerBody.querySelectorAll('[data-co-cur]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            checkoutState.paymentCurrency = b.getAttribute('data-co-cur');
+            persistCustomer();
+            renderBag();
+          });
+        });
+
+        var toggleMapBtn = document.getElementById('toggleManualMapBtn');
+        if (toggleMapBtn) {
+          toggleMapBtn.addEventListener('click', function () {
+            showManualMapsInput = !showManualMapsInput;
+            renderBag();
+          });
+        }
+        var removePinBtn = document.getElementById('removePinBtn');
+        if (removePinBtn) {
+          removePinBtn.addEventListener('click', function () {
+            checkoutState.locationUrl = '';
+            gpsStatusMsg = '';
+            persistCustomer();
+            renderBag();
+          });
+        }
+        var gpsBtn = document.getElementById('useGpsBtn');
+        if (gpsBtn) {
+          gpsBtn.addEventListener('click', function () {
+            if (!navigator.geolocation) {
+              gpsStatusMsg = 'Location access is not supported by this browser. You can paste a Maps link instead.';
+              showManualMapsInput = true;
+              renderBag();
+              return;
+            }
+            gpsBtn.disabled = true;
+            gpsStatusMsg = 'Locating you…';
+            gpsBtn.textContent = 'Locating…';
+            navigator.geolocation.getCurrentPosition(
+              function (pos) {
+                var lat = pos.coords.latitude.toFixed(6);
+                var lng = pos.coords.longitude.toFixed(6);
+                checkoutState.locationUrl = 'https://maps.google.com/?q=' + lat + ',' + lng;
+                gpsStatusMsg = 'GPS coordinates captured accurately.';
+                delete checkoutErrors.locationUrl;
+                persistCustomer();
+                renderBag();
+              },
+              function () {
+                gpsStatusMsg = 'Could not read GPS location. Allow permission or paste a Google Maps link below.';
+                showManualMapsInput = true;
+                renderBag();
+              },
+              { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 }
+            );
+          });
+        }
+
+        var printBtn = document.getElementById('printFatouraBtn');
+        if (printBtn) {
+          printBtn.addEventListener('click', function () {
+            window.print();
+          });
+        }
+        var copyBtn = document.getElementById('copyFatouraBtn');
+        if (copyBtn) {
+          copyBtn.addEventListener('click', function () {
+            var order = activeFatouraOrder || lastOrder;
+            if (!order) return;
+            var text = buildFatouraText(order);
+            var done = function () {
+              copyBtn.textContent = '\u2713 Copied Fatoura';
+              setTimeout(function () { copyBtn.textContent = '\uD83D\uDCCB Copy Fatoura'; }, 1800);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).then(done).catch(function () {
+                window.prompt('Copy your Fatoura:', text);
+              });
+            } else {
+              window.prompt('Copy your Fatoura:', text);
+            }
+          });
+        }
+        var newOrderBtn = document.getElementById('newOrderBtn');
+        if (newOrderBtn) {
+          newOrderBtn.addEventListener('click', function () {
+            activeFatouraOrder = null;
+            orderStep = 'bag';
+            renderBag(true);
+            closeDrawer();
+          });
+        }
+      }
+
+      function renderBag(scrollTop) {
+        updateCartBadge();
+        var totals = getBagTotals();
+        syncStepHeader();
+        if (orderStep === 'bag') {
+          drawerBody.innerHTML = renderBagStepHtml(totals);
+        } else if (orderStep === 'checkout') {
+          drawerBody.innerHTML = renderCheckoutStepHtml(totals);
+        } else {
+          drawerBody.innerHTML = renderFatouraStepHtml(activeFatouraOrder || lastOrder);
+        }
+        renderDrawerFooter(totals);
+        bindStepEvents();
+        if (scrollTop) drawerBody.scrollTop = 0;
+      }
+
+      function validateCheckoutForm() {
+        var errs = {};
+        var name = String(checkoutState.customerName || '').trim();
+        var phone = String(checkoutState.customerPhone || '').trim();
+        var isPickup = checkoutState.fulfillment === 'pickup';
+        if (name.length < 2) errs.customerName = 'Please enter your full name.';
+        if (!/^[0-9+\s()-]{7,24}$/.test(phone)) errs.customerPhone = 'Enter a valid phone number (at least 7 digits).';
+        if (!isPickup) {
+          if (String(checkoutState.city || '').trim().length < 2) errs.city = 'Please choose or enter your city / area.';
+          if (String(checkoutState.address || '').trim().length < 4) errs.address = 'Please enter your street, building, or landmark.';
+          if (checkoutState.locationUrl) {
+            try {
+              var u = new URL(checkoutState.locationUrl);
+              if (u.protocol !== 'https:' && u.protocol !== 'http:') errs.locationUrl = 'Enter a valid http(s) Maps URL.';
+            } catch (e) {
+              errs.locationUrl = 'Enter a valid Google Maps URL.';
+            }
+          }
+        }
+        return errs;
+      }
+
+      function submitFullOrder() {
+        if (isSubmittingOrder || bag.length === 0) return;
+        checkoutErrors = validateCheckoutForm();
+        checkoutServerError = '';
+        if (Object.keys(checkoutErrors).length > 0) {
+          renderBag();
+          var firstInvalid = drawerBody.querySelector('[aria-invalid="true"]');
+          if (firstInvalid && typeof firstInvalid.focus === 'function') firstInvalid.focus();
+          return;
+        }
+
+        isSubmittingOrder = true;
+        persistCustomer();
+        renderBag();
+
+        var isPickup = checkoutState.fulfillment === 'pickup';
+        var payload = {
+          customerName: checkoutState.customerName.trim(),
+          customerPhone: checkoutState.customerPhone.trim(),
+          fulfillment: checkoutState.fulfillment,
+          city: isPickup ? '' : checkoutState.city.trim(),
+          address: isPickup ? '' : checkoutState.address.trim(),
+          locationUrl: isPickup ? '' : checkoutState.locationUrl.trim(),
+          paymentMethod: checkoutState.paymentMethod,
+          paymentCurrency: checkoutState.paymentCurrency,
+          notes: checkoutState.notes.trim(),
+          items: bag.map(function (entry) { return { id: entry.item.id, qty: entry.qty }; })
+        };
+
+        fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        })
+          .then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (data) {
+              return { ok: r.ok, data: data };
+            });
+          })
+          .then(function (res) {
+            if (!res.ok || !res.data || !res.data.order) {
+              if (res.data && res.data.fields) {
+                checkoutErrors = Object.assign({}, checkoutErrors, res.data.fields);
+              }
+              checkoutServerError = (res.data && res.data.error) || 'Could not place your order right now. Please try again.';
+              isSubmittingOrder = false;
+              renderBag();
+              return;
+            }
+            activeFatouraOrder = res.data.order;
+            lastOrder = res.data.order;
+            lsSet(STORAGE_LAST_ORDER_KEY, lastOrder);
+            bag = [];
+            persistBag();
+            checkoutState.notes = '';
+            checkoutErrors = {};
+            checkoutServerError = '';
+            isSubmittingOrder = false;
+            orderStep = 'fatoura';
+            renderBag(true);
+          })
+          .catch(function () {
+            checkoutServerError = 'Network error while saving your order. Please check your connection and try again.';
+            isSubmittingOrder = false;
+            renderBag();
+          });
+      }
+
+      if (orderStepsEl) {
+        orderStepsEl.addEventListener('click', function (e) {
+          var btn = e.target.closest('[data-step-nav]');
+          if (!btn || btn.disabled) return;
+          var target = btn.getAttribute('data-step-nav');
+          if (target === 'fatoura' && !activeFatouraOrder) activeFatouraOrder = lastOrder;
+          if (target === 'bag' && orderStep === 'fatoura') activeFatouraOrder = null;
+          orderStep = target;
+          renderBag(true);
+        });
+      }
+
+      if (drawerBackBtn) {
+        drawerBackBtn.addEventListener('click', function () {
+          if (orderStep === 'checkout') {
+            orderStep = 'bag';
+            renderBag(true);
+          }
+        });
       }
 
       function addToBag(id, triggerBtn) {
@@ -6505,11 +8328,15 @@
         if (!found) return;
         var existing = bag.find(function (b) { return b.item.id === id; });
         if (existing) {
-          existing.qty += 1;
+          existing.qty = Math.min(99, existing.qty + 1);
+          existing.item = found;
         } else {
           bag.push({ item: found, qty: 1 });
         }
-        renderBag();
+        persistBag();
+        if (orderStep === 'fatoura') orderStep = 'bag';
+        updateCartBadge();
+        if (drawerOpenState) renderBag();
         if (triggerBtn) {
           var original = triggerBtn.textContent;
           triggerBtn.classList.add('added');
@@ -6520,6 +8347,8 @@
           }, 1100);
         }
       }
+
+      updateCartBadge();
 
       var lastDrawerTrigger = document.getElementById('cartBtn');
       var drawerAnim = null;
@@ -6574,7 +8403,8 @@
 
       function openDrawer(triggerEl) {
         setMenuOpen(false);
-        renderBag();
+        if (orderStep === 'fatoura' && bag.length > 0) orderStep = 'bag';
+        renderBag(true);
         var trigger = (triggerEl && triggerEl.nodeType === 1) ? triggerEl : document.getElementById('cartBtn');
         lastDrawerTrigger = trigger;
 
@@ -6625,7 +8455,7 @@
         };
 
         // Hold inner items back slightly so the unfolding shell reads unmistakably first
-        var parts = shopDrawer.querySelectorAll('.drawer-head, .bag-row, .bag-empty, .drawer-foot');
+        var parts = shopDrawer.querySelectorAll('.drawer-head, .order-steps, .bag-row, .bag-empty, .co-form, .fatoura-sheet, .drawer-foot');
         for (var i = 0; i < parts.length; i++) {
           var a = parts[i].animate(
             [
@@ -6706,14 +8536,23 @@
           addToBag(quickEl.getAttribute('data-quick-add'), quickEl);
           return;
         }
+        var rmBtn = e.target.closest('[data-remove-id]');
+        if (rmBtn) {
+          var rid = rmBtn.getAttribute('data-remove-id');
+          bag = bag.filter(function (entry) { return entry.item.id !== rid; });
+          persistBag();
+          renderBag();
+          return;
+        }
         var qtyBtn = e.target.closest('[data-qty-id]');
         if (qtyBtn) {
           var qid = qtyBtn.getAttribute('data-qty-id');
           var delta = Number(qtyBtn.getAttribute('data-delta'));
           bag = bag.map(function (entry) {
-            if (entry.item.id === qid) return { item: entry.item, qty: entry.qty + delta };
+            if (entry.item.id === qid) return { item: entry.item, qty: Math.min(99, entry.qty + delta) };
             return entry;
           }).filter(function (entry) { return entry.qty > 0; });
+          persistBag();
           renderBag();
           return;
         }
@@ -6917,6 +8756,15 @@
             if (data.settings) {
               storeSettings = Object.assign({}, storeSettings, data.settings);
             }
+            // Refresh prices/stock for items already sitting in the customer's bag
+            if (bag.length > 0) {
+              bag = bag.map(function (entry) {
+                var fresh = CATALOG.find(function (c) { return c.id === entry.item.id; });
+                return fresh ? { item: fresh, qty: entry.qty } : entry;
+              });
+              persistBag();
+              if (drawerOpenState && orderStep !== 'fatoura') renderBag();
+            }
             updateBrandTabCounts();
             renderProducts(true);
             requestAnimationFrame(function () { renderBrandTabs(true); });
@@ -6940,47 +8788,29 @@
       }, 30000);
 
       reserveBtn.addEventListener('click', function () {
-        if (bag.length === 0) return;
-        var custNameInput = document.getElementById('drawerCustName');
-        var custName = (custNameInput && custNameInput.value.trim()) ? custNameInput.value.trim() : 'Website Customer';
-        var lines = ['Hello Al-Rym Para, I would like to order:'];
-        bag.forEach(function (entry, i) {
-          lines.push((i + 1) + '. ' + entry.item.name + ' (' + (entry.item.vol || '') + ') x' + entry.qty);
-        });
+        if (orderStep === 'bag') {
+          if (bag.length === 0) return;
+          checkoutErrors = {};
+          checkoutServerError = '';
+          orderStep = 'checkout';
+          renderBag(true);
+          return;
+        }
+        if (orderStep === 'checkout') {
+          submitFullOrder();
+          return;
+        }
+        // Step 3: Fatoura -> send full formatted invoice on WhatsApp
+        var order = activeFatouraOrder || lastOrder;
+        if (!order) return;
         var waNum = String(storeSettings.whatsappNumber || '96181865489').replace(/[^0-9]/g, '');
-
-        // Record order live in Admin Dashboard backend before opening WhatsApp
-        var payload = {
-          customerName: custName,
-          items: bag.map(function (entry) { return { id: entry.item.id, qty: entry.qty }; })
-        };
-        reserveBtn.disabled = true;
-        reserveBtn.textContent = 'Saving order…';
-        fetch('/api/orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        })
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (res) {
-            if (res && res.order && res.order.id) {
-              lines.unshift('Order #' + res.order.id + ' — ' + custName);
-            }
-          })
-          .catch(function () {})
-          .finally(function () {
-            var waUrl = 'https://wa.me/' + waNum + '?text=' + encodeURIComponent(lines.join('\n'));
-            window.open(waUrl, '_blank', 'noopener,noreferrer');
-            reserveBtn.textContent = 'Opening WhatsApp \u2713';
-            if (custNameInput) custNameInput.value = '';
-            setTimeout(function () {
-              bag = [];
-              renderBag();
-              reserveBtn.disabled = false;
-              reserveBtn.textContent = 'Send Order on WhatsApp \u2192';
-              closeDrawer();
-            }, 1200);
-          });
+        var waUrl = 'https://wa.me/' + waNum + '?text=' + encodeURIComponent(buildFatouraText(order));
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+        var prevLabel = reserveBtn.textContent;
+        reserveBtn.textContent = 'Opening WhatsApp \u2713';
+        setTimeout(function () {
+          if (orderStep === 'fatoura') reserveBtn.textContent = prevLabel;
+        }, 1600);
       });
 
       window.addEventListener('keydown', function (e) {

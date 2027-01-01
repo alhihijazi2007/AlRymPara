@@ -1177,6 +1177,75 @@
       margin-top: 8px;
     }
 
+    .fatoura-modal {
+      width: min(560px, calc(100vw - 28px));
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .adm-fatoura-sheet {
+      background: #FFFFFF;
+      border: 1px solid var(--line-strong);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      color: var(--ink);
+    }
+
+    .adm-fatoura-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px dashed rgba(30, 50, 39, 0.25);
+    }
+
+    .adm-fatoura-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #F6F7F2;
+      border: 1px solid var(--line);
+      font-size: 12px;
+    }
+
+    .adm-fatoura-grid label {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-soft);
+      margin-bottom: 2px;
+    }
+
+    .adm-fatoura-grid .is-full {
+      grid-column: 1 / -1;
+    }
+
+    @media print {
+      body > *:not(#fatouraModal) { display: none !important; }
+      html, body { background: #FFFFFF !important; overflow: visible !important; }
+      #fatouraModal {
+        position: static !important;
+        transform: none !important;
+        width: 100% !important;
+        max-width: 720px !important;
+        max-height: none !important;
+        margin: 0 auto !important;
+        border: none !important;
+        opacity: 1 !important;
+        display: block !important;
+      }
+      #fatouraModal .modal-actions,
+      #fatouraModal .slide-close { display: none !important; }
+    }
+
     /* Toasts */
     .toast-stack {
       position: fixed;
@@ -1641,6 +1710,14 @@
                 <input class="input" id="setMaps" type="url" required placeholder="https://maps.app.goo.gl/..." />
               </div>
               <div class="field">
+                <label for="setDeliveryFee">Home Delivery Fee</label>
+                <input class="input" id="setDeliveryFee" type="number" min="0" max="1000" step="0.01" required placeholder="3.00" />
+              </div>
+              <div class="field">
+                <label for="setFreeDelivery">Free Delivery Threshold (0 = off)</label>
+                <input class="input" id="setFreeDelivery" type="number" min="0" max="100000" step="0.01" required placeholder="50.00" />
+              </div>
+              <div class="field">
                 <label for="setLowStock">Low Stock Alert Threshold</label>
                 <input class="input" id="setLowStock" type="number" min="1" max="100" required />
               </div>
@@ -1815,6 +1892,19 @@
     <div class="modal-actions">
       <button class="btn" id="confirmCancelBtn" type="button">Cancel</button>
       <button class="btn btn-danger" id="confirmAcceptBtn" type="button">Delete</button>
+    </div>
+  </div>
+
+  <!-- Admin Fatoura / Invoice Modal -->
+  <div class="modal-dialog fatoura-modal" id="fatouraModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+      <h3 style="margin:0;">Order Fatoura</h3>
+      <button class="slide-close" id="closeFatouraModal" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div id="adminFatouraContent"></div>
+    <div class="modal-actions" style="flex-wrap:wrap;">
+      <button class="btn" id="adminPrintFatouraBtn" type="button">Print / Save PDF</button>
+      <a class="btn btn-primary" id="adminWaOrderBtn" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:inline-flex; align-items:center;">Message on WhatsApp &rarr;</a>
     </div>
   </div>
 
@@ -2020,7 +2110,8 @@
           document.getElementById('navProductsCount').textContent = String(k.totalProducts);
 
           renderChart(data.series || []);
-          renderOrdersTable(data.recentOrders || [], document.getElementById('recentOrdersWrap'), true);
+          state.recentOrders = data.recentOrders || [];
+          renderOrdersTable(state.recentOrders, document.getElementById('recentOrdersWrap'), true);
         } catch (err) {
           if (!silent) toast(err.message, 'error');
         }
@@ -2227,6 +2318,11 @@
         orderDrawer.setAttribute('aria-hidden', 'true');
         confirmModal.classList.remove('open');
         confirmModal.setAttribute('aria-hidden', 'true');
+        var fm = document.getElementById('fatouraModal');
+        if (fm) {
+          fm.classList.remove('open');
+          fm.setAttribute('aria-hidden', 'true');
+        }
       }
 
       function openProductForm(prod) {
@@ -2401,6 +2497,14 @@
           );
           return;
         }
+        var viewFatouraBtn = e.target.closest('[data-view-fatoura]');
+        if (viewFatouraBtn) {
+          var fid = viewFatouraBtn.getAttribute('data-view-fatoura');
+          var ord = (state.orders || []).find(function (x) { return x.id === fid; })
+            || (state.recentOrders || []).find(function (x) { return x.id === fid; });
+          if (ord) openAdminFatoura(ord);
+          return;
+        }
         var delOrdBtn = e.target.closest('[data-del-order]');
         if (delOrdBtn) {
           var oid = delOrdBtn.getAttribute('data-del-order');
@@ -2448,29 +2552,103 @@
         renderOrdersTable(filtered, document.getElementById('ordersTableWrap'), false);
       }
 
+      function openAdminFatoura(o) {
+        var cur = o.currency || state.settings.currency || '$';
+        var fmt = function (v) {
+          var n = Number(v) || 0;
+          return cur === 'LBP' ? Math.round(n).toLocaleString() + ' LBP' : cur + n.toFixed(2);
+        };
+        var isPickup = o.fulfillment === 'pickup';
+        var d = new Date(o.createdAt);
+        var dateStr = isNaN(d.getTime()) ? String(o.createdAt || '') : d.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        var rows = (o.items || []).map(function (it) {
+          var up = Number(it.unitPrice) || 0;
+          return '<tr><td>' + esc(it.name) + (it.vol ? '<div class="prod-meta">' + esc(it.vol) + '</div>' : '') + '</td>' +
+            '<td style="text-align:center;">' + Number(it.qty) + '</td>' +
+            '<td style="text-align:right;">' + (up > 0 ? esc(fmt(up)) : 'TBD') + '</td>' +
+            '<td style="text-align:right;"><strong>' + (up > 0 ? esc(fmt(up * Number(it.qty))) : 'TBD') + '</strong></td></tr>';
+        }).join('');
+        var addr = isPickup ? 'In-Store Pickup — Al-Rym Para' : ([o.city, o.address].filter(Boolean).join(' — ') || '—');
+        var subtotalVal = o.subtotal != null ? Number(o.subtotal) : (o.items || []).reduce(function (s, it) { return s + (Number(it.unitPrice) || 0) * (Number(it.qty) || 0); }, 0);
+        var delivVal = o.deliveryFee != null ? Number(o.deliveryFee) : 0;
+
+        document.getElementById('adminFatouraContent').innerHTML =
+          '<div class="adm-fatoura-sheet">' +
+            '<div class="adm-fatoura-head">' +
+              '<div><strong style="font-family:var(--font-brand); font-size:15px; letter-spacing:0.06em;">' + esc(state.settings.storeName || 'AL-RYM PARA') + '</strong><div class="prod-meta">Official Order Fatoura</div></div>' +
+              '<div style="text-align:right;"><strong style="font-size:14px;">#' + esc(o.id) + '</strong><div class="prod-meta">' + esc(dateStr) + '</div></div>' +
+            '</div>' +
+            '<div class="adm-fatoura-grid">' +
+              '<div><label>Customer</label><div>' + esc(o.customerName) + '</div></div>' +
+              '<div><label>Phone</label><div>' + esc(o.customerPhone || '—') + '</div></div>' +
+              '<div><label>Fulfillment</label><div>' + (isPickup ? 'In-Store Pickup' : 'Home Delivery') + '</div></div>' +
+              '<div><label>Payment</label><div>' + esc(o.paymentMethod || 'Cash on Delivery') + (o.paymentCurrency ? ' (' + esc(o.paymentCurrency) + ')' : '') + '</div></div>' +
+              '<div class="is-full"><label>Location / Address</label><div>' + esc(addr) + (o.locationUrl ? ' · <a href="' + esc(o.locationUrl) + '" target="_blank" rel="noopener noreferrer" style="color:var(--emerald);">Maps Pin ↗</a>' : '') + '</div></div>' +
+              (o.notes ? '<div class="is-full"><label>Customer Notes</label><div>' + esc(o.notes) + '</div></div>' : '') +
+              '<div class="is-full"><label>Status</label><div style="font-weight:600; color:var(--emerald);">' + esc(o.status) + '</div></div>' +
+            '</div>' +
+            '<table><thead><tr><th>Product</th><th style="text-align:center;">Qty</th><th style="text-align:right;">Unit</th><th style="text-align:right;">Total</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+            '<div style="display:flex; flex-direction:column; gap:5px; font-size:13px; border-top:1px dashed rgba(30,50,39,0.22); padding-top:10px;">' +
+              '<div style="display:flex; justify-content:space-between;"><span style="color:var(--ink-soft);">Subtotal</span><strong>' + (o.hasUnpricedItems && subtotalVal === 0 ? 'TBD' : esc(fmt(subtotalVal)) + (o.hasUnpricedItems ? ' + TBD' : '')) + '</strong></div>' +
+              '<div style="display:flex; justify-content:space-between;"><span style="color:var(--ink-soft);">Delivery Fee</span><strong>' + (delivVal > 0 ? esc(fmt(delivVal)) : 'FREE') + '</strong></div>' +
+              '<div style="display:flex; justify-content:space-between; font-size:16px; padding-top:6px;"><strong>TOTAL DUE</strong><strong style="color:var(--emerald);">' + (o.hasUnpricedItems && subtotalVal === 0 ? (delivVal > 0 ? esc(fmt(delivVal)) + ' + TBD' : 'TBD') : esc(fmt(o.total)) + (o.hasUnpricedItems ? ' + TBD' : '')) + '</strong></div>' +
+            '</div>' +
+          '</div>';
+
+        var custPhoneDigits = String(o.customerPhone || '').replace(/[^0-9]/g, '');
+        if (custPhoneDigits.length === 8 && !custPhoneDigits.startsWith('961')) custPhoneDigits = '961' + custPhoneDigits;
+        var waMsg = 'Hello ' + o.customerName + ', regarding your Al-Rym Para order #' + o.id + ' (' + o.status + ') — Total: ' + fmt(o.total) + '.';
+        var waBtn = document.getElementById('adminWaOrderBtn');
+        if (custPhoneDigits.length >= 8) {
+          waBtn.href = 'https://wa.me/' + custPhoneDigits + '?text=' + encodeURIComponent(waMsg);
+          waBtn.style.display = 'inline-flex';
+        } else {
+          waBtn.style.display = 'none';
+        }
+
+        closeOverlays();
+        scrim.classList.add('open');
+        var fm = document.getElementById('fatouraModal');
+        fm.classList.add('open');
+        fm.setAttribute('aria-hidden', 'false');
+      }
+
+      document.getElementById('closeFatouraModal').addEventListener('click', closeOverlays);
+      document.getElementById('adminPrintFatouraBtn').addEventListener('click', function () { window.print(); });
+
       function renderOrdersTable(list, container, compact) {
         if (!list.length) {
-          container.innerHTML = '<div class="empty-state"><strong>No orders yet</strong><span>Orders sent from your storefront WhatsApp bag (or recorded manually) will appear here live.</span></div>';
+          container.innerHTML = '<div class="empty-state"><strong>No orders yet</strong><span>Orders sent from your storefront checkout (or recorded manually) will appear here live.</span></div>';
           return;
         }
-        container.innerHTML = '<table><thead><tr><th>Order ID</th><th>Customer</th><th>Items</th><th>Total</th><th>Date</th><th>Status</th>' + (compact ? '' : '<th style="text-align:right;">Action</th>') + '</tr></thead><tbody>' +
+        container.innerHTML = '<table><thead><tr><th>Order ID</th><th>Customer &amp; Location</th><th>Items</th><th>Total</th><th>Date</th><th>Status</th><th style="text-align:right;">Actions</th></tr></thead><tbody>' +
           list.map(function (o) {
             var itemSummary = (o.items || []).map(function (it) { return it.qty + '× ' + it.name; }).join(', ');
             var d = new Date(o.createdAt);
             var dateStr = isNaN(d.getTime()) ? String(o.createdAt).slice(0, 10) : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+            var locLine = o.fulfillment === 'pickup'
+              ? 'Pickup'
+              : ([o.city, o.address].filter(Boolean).join(' · ') || '');
+            var payTag = o.paymentMethod ? esc(o.paymentMethod) + (o.paymentCurrency ? ' (' + esc(o.paymentCurrency) + ')' : '') : '';
             return (
               '<tr>' +
-                '<td><strong>' + esc(o.id) + '</strong></td>' +
-                '<td><div>' + esc(o.customerName) + '</div>' + (o.customerPhone ? '<div class="prod-meta">' + esc(o.customerPhone) + '</div>' : '') + '</td>' +
-                '<td style="max-width:260px; white-space:normal; font-size:12.5px; color:var(--ink-soft);">' + esc(itemSummary) + '</td>' +
-                '<td><strong>' + fmtMoney(o.total) + '</strong></td>' +
+                '<td><strong>' + esc(o.id) + '</strong>' + (payTag ? '<div class="prod-meta">' + payTag + '</div>' : '') + '</td>' +
+                '<td style="max-width:220px; white-space:normal;"><div>' + esc(o.customerName) + '</div>' +
+                  (o.customerPhone ? '<div class="prod-meta">' + esc(o.customerPhone) + '</div>' : '') +
+                  (locLine ? '<div class="prod-meta">' + esc(locLine) + (o.locationUrl ? ' · <a href="' + esc(o.locationUrl) + '" target="_blank" rel="noopener noreferrer" style="color:var(--emerald);">Pin↗</a>' : '') + '</div>' : '') +
+                '</td>' +
+                '<td style="max-width:240px; white-space:normal; font-size:12.5px; color:var(--ink-soft);">' + esc(itemSummary) + (o.notes ? '<div class="prod-meta" style="margin-top:3px;">Note: ' + esc(o.notes) + '</div>' : '') + '</td>' +
+                '<td><strong>' + (o.hasUnpricedItems && Number(o.subtotal || 0) === 0 ? 'TBD' : fmtMoney(o.total)) + '</strong>' + (o.deliveryFee > 0 ? '<div class="prod-meta">+' + esc(fmtMoney(o.deliveryFee)) + ' deliv.</div>' : '') + '</td>' +
                 '<td style="white-space:nowrap;">' + esc(dateStr) + '</td>' +
                 '<td><select class="order-status-select" data-order-status="' + esc(o.id) + '" data-status="' + esc(o.status) + '">' +
                   ['Pending', 'Processing', 'Completed', 'Cancelled'].map(function (s) {
                     return '<option value="' + s + '"' + (o.status === s ? ' selected' : '') + '>' + s + '</option>';
                   }).join('') +
                 '</select></td>' +
-                (compact ? '' : '<td style="text-align:right;"><button class="btn btn-sm btn-ghost-danger" type="button" data-del-order="' + esc(o.id) + '">Delete</button></td>') +
+                '<td style="text-align:right; white-space:nowrap;">' +
+                  '<button class="btn btn-sm" type="button" data-view-fatoura="' + esc(o.id) + '" style="margin-right:6px;">Fatoura</button>' +
+                  (compact ? '' : '<button class="btn btn-sm btn-ghost-danger" type="button" data-del-order="' + esc(o.id) + '">Delete</button>') +
+                '</td>' +
               '</tr>'
             );
           }).join('') + '</tbody></table>';
@@ -2547,6 +2725,8 @@
           document.getElementById('setWhatsapp').value = s.whatsappNumber || '';
           document.getElementById('setInstagram').value = s.instagramHandle || '';
           document.getElementById('setMaps').value = s.mapsUrl || '';
+          document.getElementById('setDeliveryFee').value = s.deliveryFee != null ? Number(s.deliveryFee) : 3;
+          document.getElementById('setFreeDelivery').value = s.freeDeliveryThreshold != null ? Number(s.freeDeliveryThreshold) : 50;
           document.getElementById('setLowStock').value = s.lowStockThreshold || 5;
           document.getElementById('setNotice').value = s.storeNotice || '';
         } catch (err) {
@@ -2567,6 +2747,8 @@
               whatsappNumber: document.getElementById('setWhatsapp').value.trim(),
               instagramHandle: document.getElementById('setInstagram').value.trim(),
               mapsUrl: document.getElementById('setMaps').value.trim(),
+              deliveryFee: Number(document.getElementById('setDeliveryFee').value),
+              freeDeliveryThreshold: Number(document.getElementById('setFreeDelivery').value),
               lowStockThreshold: Number(document.getElementById('setLowStock').value),
               storeNotice: document.getElementById('setNotice').value.trim()
             })

@@ -219,10 +219,33 @@ const orderItemInputSchema = z.object({
 });
 
 const publicOrderSchema = z.object({
-  customerName: z.string().trim().min(1, 'Customer name is required').max(100),
-  customerPhone: z.string().trim().max(32).optional().default(''),
+  customerName: z.string().trim().min(2, 'Please enter your full name').max(100),
+  customerPhone: z.string().trim().regex(/^[0-9+\s()-]{7,24}$/, 'Please enter a valid phone number'),
+  fulfillment: z.enum(['delivery', 'pickup']).optional().default('delivery'),
+  city: z.string().trim().max(80).optional().default(''),
+  address: z.string().trim().max(240).optional().default(''),
+  locationUrl: z.string().trim().max(320).optional().default('').refine((val) => {
+    if (!val) return true;
+    try {
+      const u = new URL(val);
+      return u.protocol === 'https:' || u.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  }, 'Location link must be a valid URL'),
+  paymentMethod: z.enum(['Cash on Delivery', 'Cash on Pickup', 'Whish Money', 'Card on Delivery']).optional().default('Cash on Delivery'),
+  paymentCurrency: z.enum(['USD', 'LBP']).optional().default('USD'),
   notes: z.string().trim().max(400).optional().default(''),
   items: z.array(orderItemInputSchema).min(1, 'Order must contain at least one item').max(50)
+}).superRefine((data, ctx) => {
+  if (data.fulfillment === 'delivery') {
+    if (!data.city || data.city.length < 2) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Please select or enter your city / area', path: ['city'] });
+    }
+    if (!data.address || data.address.length < 4) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Please enter your street, building, or landmark', path: ['address'] });
+    }
+  }
 });
 
 const manualOrderSchema = z.object({
@@ -247,6 +270,8 @@ const settingsSchema = z.object({
   instagramHandle: z.string().trim().min(1).max(60),
   mapsUrl: z.string().trim().url('Enter a valid Google Maps URL').refine((u) => u.startsWith('https://') || u.startsWith('http://'), 'URL must start with http:// or https://'),
   currency: z.enum(['$', '€', 'LBP']),
+  deliveryFee: z.coerce.number().finite().min(0, 'Delivery fee cannot be negative').max(1000).optional().default(3),
+  freeDeliveryThreshold: z.coerce.number().finite().min(0, 'Threshold cannot be negative').max(100000).optional().default(50),
   lowStockThreshold: z.coerce.number().int().min(1).max(100),
   storeNotice: z.string().trim().max(240).optional().default('')
 });
@@ -451,6 +476,8 @@ export async function handleApiRequest(req, res) {
           instagramHandle: store.settings.instagramHandle,
           mapsUrl: store.settings.mapsUrl,
           currency: store.settings.currency,
+          deliveryFee: Number(store.settings.deliveryFee ?? 3),
+          freeDeliveryThreshold: Number(store.settings.freeDeliveryThreshold ?? 50),
           storeNotice: store.settings.storeNotice
         }
       });
@@ -476,34 +503,64 @@ export async function handleApiRequest(req, res) {
 
       const store = getStore();
       const orderItems = [];
-      let total = 0;
+      let subtotal = 0;
+      let hasUnpricedItems = false;
       for (const reqItem of parsed.data.items) {
         const prod = store.products.find((p) => p.id === reqItem.id);
         if (!prod) continue;
+        const regularPrice = Number(prod.price) || 0;
         const unitPrice = effectivePrice(prod);
+        const lineTotal = Number((unitPrice * reqItem.qty).toFixed(2));
+        if (unitPrice <= 0) hasUnpricedItems = true;
         orderItems.push({
           id: prod.id,
           name: prod.name,
+          brand: prod.brand || '',
           vol: prod.vol || '',
           qty: reqItem.qty,
-          unitPrice
+          regularPrice,
+          unitPrice,
+          lineTotal
         });
-        total += unitPrice * reqItem.qty;
+        subtotal += lineTotal;
       }
       if (orderItems.length === 0) {
         return sendJson(res, 400, { error: 'No valid products found in order.' });
       }
 
-      const orderId = `AR-${String(Date.now()).slice(-6)}`;
+      subtotal = Number(subtotal.toFixed(2));
+      const baseFee = Math.max(0, Number(store.settings.deliveryFee ?? 3));
+      const freeThresh = Math.max(0, Number(store.settings.freeDeliveryThreshold ?? 50));
+      const isPickup = parsed.data.fulfillment === 'pickup';
+      const deliveryFee = isPickup
+        ? 0
+        : (freeThresh > 0 && subtotal >= freeThresh && !hasUnpricedItems ? 0 : baseFee);
+      const total = Number((subtotal + deliveryFee).toFixed(2));
+
+      const paymentMethod = isPickup && parsed.data.paymentMethod === 'Cash on Delivery'
+        ? 'Cash on Pickup'
+        : parsed.data.paymentMethod;
+
+      const orderId = `AR-${String(Date.now()).slice(-5)}${crypto.randomInt(10, 99)}`;
       const order = {
         id: orderId,
         customerName: parsed.data.customerName,
         customerPhone: parsed.data.customerPhone,
+        fulfillment: parsed.data.fulfillment,
+        city: isPickup ? 'In-Store Pickup' : parsed.data.city,
+        address: isPickup ? 'Al-Rym Para, Lebanon' : parsed.data.address,
+        locationUrl: isPickup ? (store.settings.mapsUrl || '') : parsed.data.locationUrl,
+        paymentMethod,
+        paymentCurrency: parsed.data.paymentCurrency,
         notes: parsed.data.notes,
         items: orderItems,
-        total: Number(total.toFixed(2)),
+        subtotal,
+        deliveryFee: Number(deliveryFee.toFixed(2)),
+        hasUnpricedItems,
+        currency: store.settings.currency || '$',
+        total,
         status: 'Pending',
-        source: 'WhatsApp Bag',
+        source: isPickup ? 'Online Pickup' : 'Online Delivery',
         createdAt: new Date().toISOString()
       };
       store.orders.unshift(order);

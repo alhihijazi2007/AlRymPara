@@ -15,6 +15,8 @@ const DEFAULT_SETTINGS = {
   instagramHandle: 'alrym_pharmacy',
   mapsUrl: 'https://maps.app.goo.gl/hSMYk6un1inzMHaT6',
   currency: '$',
+  deliveryFee: 3,
+  freeDeliveryThreshold: 50,
   lowStockThreshold: 5,
   storeNotice: ''
 };
