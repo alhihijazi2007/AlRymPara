@@ -106,8 +106,9 @@ export function saveStore(next = cache) {
     }
   }
   const tmpPath = `${STORE_PATH}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), 'utf8');
+  fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), { encoding: 'utf8', mode: 0o600 });
   fs.renameSync(tmpPath, STORE_PATH);
+  try { fs.chmodSync(STORE_PATH, 0o600); } catch {}
   cache = next;
 }
 

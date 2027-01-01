@@ -31,6 +31,7 @@ function alrymApiPlugin() {
 export default defineConfig({
   plugins: [react(), tailwindcss(), alrymApiPlugin()],
   build: {
+    sourcemap: false,
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, 'index.html'),

@@ -11,36 +11,111 @@ const ROOT_DIR = process.cwd();
 const UPLOADS_DIR = path.join(ROOT_DIR, 'public', 'images', 'uploads');
 
 const SESSION_COOKIE = 'alrym_admin_session';
+const CSRF_COOKIE = 'alrym_csrf';
 const VISITOR_COOKIE = 'alrym_vid';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 
-// In-memory brute-force tracker: ip -> { count, firstAttempt, lockedUntil }
-const loginAttempts = new Map();
+const IS_PROD = () => Boolean(process.env.VERCEL) || process.env.NODE_ENV === 'production';
 
-function getSessionSecret() {
-  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
-    return process.env.SESSION_SECRET;
+// In-memory brute-force & sliding-window rate limit stores (note: per-instance on serverless)
+const loginAttempts = new Map();
+const rateLimitBuckets = new Map();
+let warnedLegacyPlaintext = false;
+
+// =========================================================================
+// STRUCTURED SECURITY AUDIT LOGGER (NEVER logs passwords, cookies, or tokens)
+// =========================================================================
+export function logSecurityEvent(level, event, details = {}) {
+  const safe = {};
+  for (const [k, v] of Object.entries(details)) {
+    if (/pass|secret|token|cookie|auth|body/i.test(k)) continue;
+    safe[k] = typeof v === 'string' ? v.slice(0, 180) : v;
   }
-  // Derived from ADMIN_PASSWORD on serverless if SESSION_SECRET wasn't separately set (still never hardcoded!)
-  if (process.env.ADMIN_PASSWORD) {
-    return crypto.createHash('sha256').update(`alrym-session::${process.env.ADMIN_PASSWORD}`).digest('hex');
-  }
-  if (!globalThis.__alrymTempSecret) {
-    globalThis.__alrymTempSecret = crypto.randomBytes(32).toString('hex');
-  }
-  return globalThis.__alrymTempSecret;
+  const entry = JSON.stringify({ ts: new Date().toISOString(), level, event, ...safe });
+  if (level === 'error' || level === 'warn') console.warn(entry);
+  else console.log(entry);
 }
 
-function signToken(sessionId, expiresAt) {
-  const payload = Buffer.from(JSON.stringify({ sid: sessionId, exp: expiresAt }), 'utf8').toString('base64url');
+// =========================================================================
+// PASSWORD HASHING (salted scrypt — built-in Node crypto, zero native deps)
+// =========================================================================
+export function hashPasswordScrypt(plain) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const N = 16384;
+  const r = 8;
+  const p = 1;
+  const key = crypto.scryptSync(String(plain), salt, 64, { N, r, p }).toString('hex');
+  return `scrypt$${N}$${r}$${p}$${salt}$${key}`;
+}
+
+function verifyScryptHash(input, stored) {
+  if (typeof input !== 'string' || typeof stored !== 'string') return false;
+  const parts = stored.split('$');
+  if (parts.length !== 6 || parts[0] !== 'scrypt') return false;
+  const N = Number(parts[1]);
+  const r = Number(parts[2]);
+  const p = Number(parts[3]);
+  const salt = parts[4];
+  const expectedHex = parts[5];
+  if (!Number.isInteger(N) || N < 1024 || N > 65536 || !salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(input, salt, expectedHex.length / 2, { N, r, p });
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function isAdminPasswordConfigured() {
+  return Boolean(process.env.ADMIN_PASSWORD_HASH || process.env.ADMIN_PASSWORD);
+}
+
+function verifyAdminPassword(input) {
+  if (typeof input !== 'string' || !input.length) return false;
+  if (process.env.ADMIN_PASSWORD_HASH) {
+    return verifyScryptHash(input, process.env.ADMIN_PASSWORD_HASH.trim());
+  }
+  const plain = process.env.ADMIN_PASSWORD;
+  if (typeof plain === 'string' && plain.length > 0) {
+    if (!warnedLegacyPlaintext) {
+      warnedLegacyPlaintext = true;
+      logSecurityEvent('warn', 'auth.legacy_plaintext_env', { note: 'Prefer ADMIN_PASSWORD_HASH (scrypt) over plaintext ADMIN_PASSWORD.' });
+    }
+    const a = crypto.createHash('sha256').update(input).digest();
+    const b = crypto.createHash('sha256').update(plain).digest();
+    return crypto.timingSafeEqual(a, b);
+  }
+  return false;
+}
+
+// =========================================================================
+// SESSION & CSRF TOKENS (HMAC-SHA256 signed, expiring, revocable)
+// =========================================================================
+function getSessionSecret() {
+  const s = process.env.SESSION_SECRET;
+  if (s && s.length >= 32) return s;
+  if (IS_PROD()) {
+    throw Object.assign(new Error('Server SESSION_SECRET is missing or too short (min 32 chars).'), { status: 500 });
+  }
+  if (s && s.length >= 16) return s;
+  if (!globalThis.__alrymDevSecret) {
+    globalThis.__alrymDevSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return globalThis.__alrymDevSecret;
+}
+
+function signPayload(obj) {
+  const payload = Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
-function verifyToken(rawToken) {
+function verifySignedPayload(rawToken) {
   if (!rawToken || typeof rawToken !== 'string') return null;
   const dot = rawToken.indexOf('.');
   if (dot <= 0) return null;
@@ -50,27 +125,46 @@ function verifyToken(rawToken) {
   const a = Buffer.from(sig, 'utf8');
   const b = Buffer.from(expected, 'utf8');
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-
-  let data = null;
   try {
-    data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data || !data.exp || Number(data.exp) < Date.now()) return null;
+    return data;
   } catch {
     return null;
   }
-  if (!data || !data.sid || !data.exp || Number(data.exp) < Date.now()) return null;
+}
 
+function signSessionToken(sessionId, expiresAt) {
+  return signPayload({ sid: sessionId, exp: expiresAt, typ: 'sess' });
+}
+
+function verifySessionToken(rawToken) {
+  const data = verifySignedPayload(rawToken);
+  if (!data || data.typ !== 'sess' || !data.sid) return null;
   const store = getStore();
   if (store.revokedSessions && store.revokedSessions[data.sid]) return null;
   return data.sid;
 }
 
-function safeComparePassword(input, expected) {
-  if (typeof input !== 'string' || typeof expected !== 'string' || !expected.length) return false;
-  const a = crypto.createHash('sha256').update(input).digest();
-  const b = crypto.createHash('sha256').update(expected).digest();
-  return crypto.timingSafeEqual(a, b);
+function generateCsrfToken(sessionId = 'pre') {
+  return signPayload({ sid: sessionId, nonce: crypto.randomBytes(12).toString('hex'), exp: Date.now() + SESSION_TTL_MS, typ: 'csrf' });
 }
 
+function verifyCsrfPair(req) {
+  const cookies = parseCookies(req);
+  const cookieToken = cookies[CSRF_COOKIE];
+  const headerToken = String(req.headers['x-csrf-token'] || '');
+  if (!cookieToken || !headerToken) return false;
+  const a = Buffer.from(cookieToken, 'utf8');
+  const b = Buffer.from(headerToken, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  const parsed = verifySignedPayload(cookieToken);
+  return Boolean(parsed && parsed.typ === 'csrf');
+}
+
+// =========================================================================
+// COOKIES, HEADERS, CORS, CSRF ORIGIN CHECK & RATE LIMITING
+// =========================================================================
 function parseCookies(req) {
   const header = req.headers.cookie || '';
   const out = {};
@@ -79,7 +173,13 @@ function parseCookies(req) {
     if (eq === -1) continue;
     const k = part.slice(0, eq).trim();
     const v = part.slice(eq + 1).trim();
-    if (k) out[k] = decodeURIComponent(v);
+    if (k) {
+      try {
+        out[k] = decodeURIComponent(v);
+      } catch {
+        out[k] = v;
+      }
+    }
   }
   return out;
 }
@@ -95,8 +195,7 @@ function buildCookie(name, value, { maxAgeSec, httpOnly = true, req }) {
   const parts = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'SameSite=Strict'];
   if (httpOnly) parts.push('HttpOnly');
   if (maxAgeSec !== undefined) parts.push(`Max-Age=${maxAgeSec}`);
-  // Include Secure on HTTPS / production reverse proxies so LAN HTTP testing on phone still works cleanly
-  if (isHttpsRequest(req)) parts.push('Secure');
+  if (isHttpsRequest(req) || IS_PROD()) parts.push('Secure');
   return parts.join('; ');
 }
 
@@ -105,20 +204,123 @@ function getClientIp(req) {
   return xf || req.socket?.remoteAddress || 'unknown';
 }
 
-function sendJson(res, status, data, extraHeaders = {}) {
+function getAllowedOrigins(req) {
+  const set = new Set(['https://al-rym-para.vercel.app']);
+  if (process.env.VERCEL_URL) {
+    set.add(`https://${process.env.VERCEL_URL}`);
+  }
+  if (process.env.VERCEL_BRANCH_URL) {
+    set.add(`https://${process.env.VERCEL_BRANCH_URL}`);
+  }
+  if (process.env.ALLOWED_ORIGINS) {
+    for (const o of process.env.ALLOWED_ORIGINS.split(',')) {
+      const t = o.trim().replace(/\/+$/, '');
+      if (t) set.add(t);
+    }
+  }
+  const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').trim();
+  if (reqHost) {
+    const proto = isHttpsRequest(req) ? 'https' : 'http';
+    set.add(`${proto}://${reqHost}`);
+    if (!IS_PROD()) set.add(`http://${reqHost}`);
+  }
+  if (!IS_PROD()) {
+    set.add('http://localhost:4173');
+    set.add('http://127.0.0.1:4173');
+  }
+  return set;
+}
+
+function checkOriginAndCors(req, res, isMutating) {
+  const originHeader = req.headers.origin ? String(req.headers.origin).replace(/\/+$/, '') : '';
+  const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  const allowed = getAllowedOrigins(req);
+
+  if (isMutating && secFetchSite === 'cross-site') {
+    logSecurityEvent('warn', 'csrf.rejected', { ip: getClientIp(req), reason: 'sec-fetch-site', path: req.url });
+    sendJson(req, res, 403, { error: 'Cross-site request blocked.' });
+    return { blocked: true };
+  }
+
+  if (originHeader) {
+    if (!allowed.has(originHeader)) {
+      logSecurityEvent('warn', 'cors.rejected', { ip: getClientIp(req), origin: originHeader, path: req.url });
+      sendJson(req, res, 403, { error: 'Origin not allowed.' });
+      return { blocked: true };
+    }
+    return {
+      blocked: false,
+      corsHeaders: {
+        'Access-Control-Allow-Origin': originHeader,
+        'Access-Control-Allow-Credentials': 'true',
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, X-CSRF-Token',
+        'Vary': 'Origin'
+      }
+    };
+  }
+
+  if (isMutating && req.headers.referer) {
+    try {
+      const refOrigin = new URL(String(req.headers.referer)).origin;
+      if (!allowed.has(refOrigin)) {
+        logSecurityEvent('warn', 'csrf.rejected', { ip: getClientIp(req), reason: 'referer', refOrigin, path: req.url });
+        sendJson(req, res, 403, { error: 'Cross-site request blocked.' });
+        return { blocked: true };
+      }
+    } catch {
+      sendJson(req, res, 403, { error: 'Invalid referer header.' });
+      return { blocked: true };
+    }
+  }
+
+  return { blocked: false, corsHeaders: { 'Vary': 'Origin' } };
+}
+
+function checkRateLimit(bucketKey, maxHits, windowMs) {
+  const now = Date.now();
+  // Periodic pruning so the map stays small
+  if (rateLimitBuckets.size > 2000) {
+    for (const [k, v] of rateLimitBuckets.entries()) {
+      if (v.resetAt <= now) rateLimitBuckets.delete(k);
+    }
+  }
+  let entry = rateLimitBuckets.get(bucketKey);
+  if (!entry || entry.resetAt <= now) {
+    entry = { count: 1, resetAt: now + windowMs };
+    rateLimitBuckets.set(bucketKey, entry);
+    return { allowed: true, retrySec: 0 };
+  }
+  entry.count += 1;
+  if (entry.count > maxHits) {
+    return { allowed: false, retrySec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
+  }
+  return { allowed: true, retrySec: 0 };
+}
+
+function sendJson(req, res, status, data, extraHeaders = {}, isAdminRoute = false) {
   const payload = JSON.stringify(data);
-  res.writeHead(status, {
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
+    'Cache-Control': 'no-store, max-age=0',
     'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self), payment=()',
     ...extraHeaders
-  });
+  };
+  if (isHttpsRequest(req) || IS_PROD()) {
+    headers['Strict-Transport-Security'] = 'max-age=63072000; includeSubDomains; preload';
+  }
+  if (isAdminRoute) {
+    headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive';
+  }
+  res.writeHead(status, headers);
   res.end(payload);
 }
 
 function readJsonBody(req, maxBytes = 6 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
-    // Support Vercel serverless pre-parsed req.body without hanging on consumed stream
     if (req.body !== undefined && req.body !== null) {
       if (typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return resolve(req.body);
       const rawText = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body);
@@ -153,14 +355,19 @@ function readJsonBody(req, maxBytes = 6 * 1024 * 1024) {
   });
 }
 
-function requireAdmin(req, res) {
+function requireAdmin(req, res, corsHeaders) {
   const cookies = parseCookies(req);
-  const sessionId = verifyToken(cookies[SESSION_COOKIE]);
+  const sessionId = verifySessionToken(cookies[SESSION_COOKIE]);
   if (!sessionId) {
-    sendJson(res, 401, { error: 'Unauthorized. Please log in.' });
+    logSecurityEvent('warn', 'auth.unauthorized', { ip: getClientIp(req), method: req.method, path: req.url });
+    sendJson(req, res, 401, { error: 'Unauthorized. Please log in.' }, corsHeaders, true);
     return null;
   }
   return sessionId;
+}
+
+function sanitizeControlChars(str) {
+  return String(str || '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim();
 }
 
 function isSafeImagePath(val) {
@@ -187,23 +394,33 @@ function slugifyId(str) {
 }
 
 // =========================================================================
-// ZOD SCHEMAS (strict server-side validation)
+// ZOD SCHEMAS (strict server-side validation & control-char sanitization)
 // =========================================================================
+const cleanText = (min, max, msg) =>
+  z.string().transform(sanitizeControlChars).pipe(z.string().min(min, msg).max(max));
+
+const optCleanText = (max) =>
+  z.string().transform(sanitizeControlChars).pipe(z.string().max(max)).optional().default('');
+
 const loginSchema = z.object({
   password: z.string().min(1, 'Password is required').max(200)
 });
 
+const trackSchema = z.object({
+  pageView: z.boolean().optional().default(false)
+});
+
 const productSchema = z.object({
-  name: z.string().trim().min(1, 'Product name is required').max(140),
-  description: z.string().trim().max(800).optional().default(''),
-  brand: z.string().trim().min(1, 'Category / brand is required').max(60),
-  category: z.string().trim().max(60).optional(),
-  vol: z.string().trim().max(40).optional().default(''),
+  name: cleanText(1, 140, 'Product name is required'),
+  description: optCleanText(800),
+  brand: cleanText(1, 60, 'Category / brand is required'),
+  category: z.string().transform(sanitizeControlChars).pipe(z.string().max(60)).optional(),
+  vol: optCleanText(40),
   price: z.coerce.number().finite().min(0, 'Price cannot be negative').max(100000),
   discountPrice: z.union([z.null(), z.literal(''), z.coerce.number().finite().min(0, 'Discount price cannot be negative').max(100000)]).optional(),
   stock: z.coerce.number().int('Stock must be a whole number').min(0, 'Stock cannot be negative').max(1000000),
   inStock: z.boolean().optional().default(true),
-  image: z.string().trim().min(1, 'Product image is required').max(600).refine(isSafeImagePath, 'Image must be a valid relative path or http(s) URL')
+  image: z.string().trim().min(1, 'Product image is required').max(2 * 1024 * 1024).refine(isSafeImagePath, 'Image must be a valid relative path, PNG/JPEG/WebP data URI, or http(s) URL')
 }).refine((val) => {
   if (val.discountPrice === null || val.discountPrice === undefined || val.discountPrice === '') return true;
   if (val.price <= 0) return Number(val.discountPrice) === 0;
@@ -214,16 +431,16 @@ const productSchema = z.object({
 });
 
 const orderItemInputSchema = z.object({
-  id: z.string().trim().min(1).max(160),
+  id: cleanText(1, 160, 'Invalid product id'),
   qty: z.coerce.number().int().min(1).max(99)
 });
 
 const publicOrderSchema = z.object({
-  customerName: z.string().trim().min(2, 'Please enter your full name').max(100),
-  customerPhone: z.string().trim().regex(/^[0-9+\s()-]{7,24}$/, 'Please enter a valid phone number'),
+  customerName: cleanText(2, 100, 'Please enter your full name'),
+  customerPhone: z.string().transform(sanitizeControlChars).pipe(z.string().regex(/^[0-9+\s()-]{7,24}$/, 'Please enter a valid phone number')),
   fulfillment: z.enum(['delivery', 'pickup']).optional().default('delivery'),
-  city: z.string().trim().max(80).optional().default(''),
-  address: z.string().trim().max(240).optional().default(''),
+  city: optCleanText(80),
+  address: optCleanText(240),
   locationUrl: z.string().trim().max(320).optional().default('').refine((val) => {
     if (!val) return true;
     try {
@@ -235,7 +452,7 @@ const publicOrderSchema = z.object({
   }, 'Location link must be a valid URL'),
   paymentMethod: z.enum(['Cash on Delivery', 'Cash on Pickup', 'Whish Money']).optional().default('Cash on Delivery'),
   paymentCurrency: z.enum(['USD', 'LBP']).optional().default('USD'),
-  notes: z.string().trim().max(400).optional().default(''),
+  notes: optCleanText(400),
   items: z.array(orderItemInputSchema).min(1, 'Order must contain at least one item').max(50)
 }).superRefine((data, ctx) => {
   if (data.fulfillment === 'delivery') {
@@ -249,12 +466,13 @@ const publicOrderSchema = z.object({
 });
 
 const manualOrderSchema = z.object({
-  customerName: z.string().trim().min(1, 'Customer name is required').max(100),
-  customerPhone: z.string().trim().max(32).optional().default(''),
+  customerName: cleanText(1, 100, 'Customer name is required'),
+  customerPhone: optCleanText(32),
+  notes: optCleanText(400),
   status: z.enum(['Pending', 'Processing', 'Completed', 'Cancelled']).optional().default('Pending'),
   items: z.array(z.object({
-    id: z.string().trim().optional(),
-    name: z.string().trim().min(1).max(140),
+    id: z.string().transform(sanitizeControlChars).pipe(z.string().max(160)).optional(),
+    name: cleanText(1, 140, 'Item name is required'),
     qty: z.coerce.number().int().min(1).max(99),
     unitPrice: z.coerce.number().finite().min(0).max(100000)
   })).min(1).max(50)
@@ -265,19 +483,19 @@ const orderStatusSchema = z.object({
 });
 
 const settingsSchema = z.object({
-  storeName: z.string().trim().min(1, 'Store name is required').max(80),
-  whatsappNumber: z.string().trim().regex(/^[0-9+\s()-]{6,22}$/, 'Enter a valid WhatsApp number'),
-  instagramHandle: z.string().trim().min(1).max(60),
+  storeName: cleanText(1, 80, 'Store name is required'),
+  whatsappNumber: z.string().transform(sanitizeControlChars).pipe(z.string().regex(/^[0-9+\s()-]{6,22}$/, 'Enter a valid WhatsApp number')),
+  instagramHandle: z.string().transform(sanitizeControlChars).pipe(z.string().regex(/^[a-zA-Z0-9._]{1,60}$/, 'Enter a valid Instagram username')),
   mapsUrl: z.string().trim().url('Enter a valid Google Maps URL').refine((u) => u.startsWith('https://') || u.startsWith('http://'), 'URL must start with http:// or https://'),
   currency: z.enum(['$', '€', 'LBP']),
   deliveryFee: z.coerce.number().finite().min(0, 'Delivery fee cannot be negative').max(1000).optional().default(3),
   freeDeliveryThreshold: z.coerce.number().finite().min(0, 'Threshold cannot be negative').max(100000).optional().default(50),
   lowStockThreshold: z.coerce.number().int().min(1).max(100),
-  storeNotice: z.string().trim().max(240).optional().default('')
+  storeNotice: optCleanText(240)
 });
 
 const uploadSchema = z.object({
-  filename: z.string().trim().max(120).optional().default('image'),
+  filename: z.string().trim().max(120).optional().default('image.png'),
   dataUrl: z.string().min(30).max(6 * 1024 * 1024)
 });
 
@@ -344,13 +562,11 @@ function buildOverviewData(range = '7d') {
     salesDeltaPct = 100;
   }
 
-  // Time-series points
   const dailyMap = store.visitors.daily || {};
   let keys = [];
   if (range === 'all') {
     const allKeys = new Set([...Object.keys(dailyMap), ...Object.keys(salesByDay), today]);
     const sorted = [...allKeys].filter(Boolean).sort();
-    // Ensure at least 7 points so the chart always draws cleanly
     if (sorted.length < 7) {
       for (let i = 6; i >= 0; i--) {
         const dt = new Date(now.getTime() - i * 86400000);
@@ -418,7 +634,17 @@ function buildOverviewData(range = '7d') {
   };
 }
 
-function validateAndSaveImageUpload(dataUrl) {
+function validateAndSaveImageUpload(dataUrl, filename = 'image.png') {
+  const baseName = path.basename(String(filename || 'image.png')).toLowerCase();
+  if (baseName.includes('.')) {
+    const extParts = baseName.split('.').slice(1);
+    const allowedExt = new Set(['png', 'jpg', 'jpeg', 'webp']);
+    // Reject double extensions like shell.php.png or executable extensions
+    if (extParts.length !== 1 || !allowedExt.has(extParts[0])) {
+      throw Object.assign(new Error('Invalid file extension. Only .png, .jpg, .jpeg, or .webp files are allowed.'), { status: 400 });
+    }
+  }
+
   const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
   if (!match) {
     throw Object.assign(new Error('Only PNG, JPEG, or WebP images are supported.'), { status: 400 });
@@ -429,7 +655,7 @@ function validateAndSaveImageUpload(dataUrl) {
     throw Object.assign(new Error('Image size must be under 4 MB.'), { status: 400 });
   }
 
-  // Strict magic-byte verification
+  // Strict magic-byte signature verification
   const isPng = buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
   const isJpg = buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
   const isWebp = buf.length >= 12 && buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP';
@@ -451,8 +677,8 @@ function validateAndSaveImageUpload(dataUrl) {
   }
 
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-  const fileName = `upload-${crypto.randomBytes(8).toString('hex')}${ext}`;
-  fs.writeFileSync(path.join(UPLOADS_DIR, fileName), buf);
+  const fileName = `upload-${crypto.randomUUID()}${ext}`;
+  fs.writeFileSync(path.join(UPLOADS_DIR, fileName), buf, { mode: 0o600 });
   return `/images/uploads/${fileName}`;
 }
 
@@ -461,14 +687,53 @@ export async function handleApiRequest(req, res) {
   const parsedUrl = new URL(req.url || '/', 'http://localhost');
   const pathname = parsedUrl.pathname;
   const method = (req.method || 'GET').toUpperCase();
+  const isAdminRoute = pathname.startsWith('/api/admin/');
+  const isMutating = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
+  const ip = getClientIp(req);
+
+  // Enforce HTTPS behind TLS-terminating proxies in production
+  const xfProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  if (IS_PROD() && xfProto === 'http') {
+    logSecurityEvent('warn', 'http.rejected', { ip, path: pathname });
+    return sendJson(req, res, 403, { error: 'HTTPS is required.' }, {}, isAdminRoute);
+  }
+
+  // Strict CORS + Cross-Site CSRF Origin Check
+  const corsCheck = checkOriginAndCors(req, res, isMutating);
+  if (corsCheck.blocked) return true;
+  const corsHeaders = corsCheck.corsHeaders;
+
+  if (method === 'OPTIONS') {
+    res.writeHead(204, {
+      ...corsHeaders,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store'
+    });
+    res.end();
+    return true;
+  }
+
+  // Require application/json on body-bearing mutating routes
+  if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
+    const ct = String(req.headers['content-type'] || '').toLowerCase();
+    if (ct && !ct.includes('application/json')) {
+      logSecurityEvent('warn', 'content_type.rejected', { ip, path: pathname, ct });
+      return sendJson(req, res, 415, { error: 'Content-Type must be application/json.' }, corsHeaders, isAdminRoute);
+    }
+  }
 
   try {
     // -----------------------------------------------------------------------
     // PUBLIC STOREFRONT ENDPOINTS
     // -----------------------------------------------------------------------
     if (pathname === '/api/products' && method === 'GET') {
+      const rl = checkRateLimit(`pub-products:${ip}`, 120, 60 * 1000);
+      if (!rl.allowed) {
+        logSecurityEvent('warn', 'rate_limit.exceeded', { ip, path: pathname });
+        return sendJson(req, res, 429, { error: 'Too many requests. Please slow down.' }, { ...corsHeaders, 'Retry-After': String(rl.retrySec) });
+      }
       const store = getStore();
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         products: store.products,
         settings: {
           storeName: store.settings.storeName,
@@ -480,44 +745,71 @@ export async function handleApiRequest(req, res) {
           freeDeliveryThreshold: Number(store.settings.freeDeliveryThreshold ?? 50),
           storeNotice: store.settings.storeNotice
         }
-      });
+      }, corsHeaders);
     }
 
     if (pathname === '/api/track' && method === 'POST') {
-      const body = await readJsonBody(req, 16 * 1024).catch(() => ({}));
+      const rl = checkRateLimit(`pub-track:${ip}`, 60, 60 * 1000);
+      if (!rl.allowed) {
+        return sendJson(req, res, 429, { error: 'Rate limit exceeded.' }, { ...corsHeaders, 'Retry-After': String(rl.retrySec) });
+      }
+      const raw = await readJsonBody(req, 8 * 1024).catch(() => ({}));
+      const parsed = trackSchema.safeParse(raw);
+      const pageView = parsed.success ? Boolean(parsed.data.pageView) : false;
+
       const cookies = parseCookies(req);
       let vid = cookies[VISITOR_COOKIE];
-      const headers = {};
+      const headers = { ...corsHeaders };
       if (!vid || !/^[a-f0-9-]{8,64}$/i.test(vid)) {
         vid = crypto.randomUUID();
         headers['Set-Cookie'] = buildCookie(VISITOR_COOKIE, vid, { maxAgeSec: 60 * 60 * 24 * 365, httpOnly: true, req });
       }
-      const result = recordVisitor(vid, Boolean(body.pageView));
-      return sendJson(res, 200, { ok: true, ...result }, headers);
+      const result = recordVisitor(vid, pageView);
+      return sendJson(req, res, 200, { ok: true, ...result }, headers);
     }
 
     if (pathname === '/api/orders' && method === 'POST') {
+      const rl = checkRateLimit(`pub-orders:${ip}`, 10, 10 * 60 * 1000);
+      if (!rl.allowed) {
+        logSecurityEvent('warn', 'rate_limit.exceeded', { ip, path: pathname });
+        return sendJson(req, res, 429, { error: 'Too many orders submitted recently. Please wait a few minutes.' }, { ...corsHeaders, 'Retry-After': String(rl.retrySec) });
+      }
       const raw = await readJsonBody(req, 64 * 1024);
       const parsed = publicOrderSchema.safeParse(raw);
-      if (!parsed.success) return sendJson(res, 400, formatZodError(parsed.error));
+      if (!parsed.success) {
+        logSecurityEvent('warn', 'validation.failed', { ip, path: pathname });
+        return sendJson(req, res, 400, formatZodError(parsed.error), corsHeaders);
+      }
 
       const store = getStore();
+      // Aggregate duplicate SKUs so total qty per product can never exceed 99
+      const qtyBySku = new Map();
+      for (const reqItem of parsed.data.items) {
+        qtyBySku.set(reqItem.id, (qtyBySku.get(reqItem.id) || 0) + reqItem.qty);
+      }
+
       const orderItems = [];
       let subtotal = 0;
       let hasUnpricedItems = false;
-      for (const reqItem of parsed.data.items) {
-        const prod = store.products.find((p) => p.id === reqItem.id);
+      for (const [skuId, qty] of qtyBySku.entries()) {
+        if (qty > 99) {
+          return sendJson(req, res, 400, { error: 'Maximum quantity per product is 99.' }, corsHeaders);
+        }
+        const prod = store.products.find((p) => p.id === skuId);
         if (!prod) continue;
-        const regularPrice = Number(prod.price) || 0;
-        const unitPrice = effectivePrice(prod);
-        const lineTotal = Number((unitPrice * reqItem.qty).toFixed(2));
+        if (prod.inStock === false || (typeof prod.stock === 'number' && prod.stock <= 0)) {
+          return sendJson(req, res, 400, { error: `"${prod.name}" is currently out of stock.` }, corsHeaders);
+        }
+        const regularPrice = Math.max(0, Number(prod.price) || 0);
+        const unitPrice = Math.max(0, effectivePrice(prod));
+        const lineTotal = Number((unitPrice * qty).toFixed(2));
         if (unitPrice <= 0) hasUnpricedItems = true;
         orderItems.push({
           id: prod.id,
           name: prod.name,
           brand: prod.brand || '',
           vol: prod.vol || '',
-          qty: reqItem.qty,
+          qty,
           regularPrice,
           unitPrice,
           lineTotal
@@ -525,7 +817,7 @@ export async function handleApiRequest(req, res) {
         subtotal += lineTotal;
       }
       if (orderItems.length === 0) {
-        return sendJson(res, 400, { error: 'No valid products found in order.' });
+        return sendJson(req, res, 400, { error: 'No valid products found in order.' }, corsHeaders);
       }
 
       subtotal = Number(subtotal.toFixed(2));
@@ -565,43 +857,63 @@ export async function handleApiRequest(req, res) {
       };
       store.orders.unshift(order);
       saveStore(store);
-      return sendJson(res, 201, { ok: true, order });
+      logSecurityEvent('info', 'order.created', { ip, orderId, fulfillment: order.fulfillment, itemCount: orderItems.length, total });
+      return sendJson(req, res, 201, { ok: true, order }, corsHeaders);
     }
 
     // -----------------------------------------------------------------------
-    // AUTH ENDPOINTS (server-side env verification + brute-force protection)
+    // AUTH ENDPOINTS (scrypt hashing + brute-force lockout + CSRF token issue)
     // -----------------------------------------------------------------------
     if (pathname === '/api/admin/session' && method === 'GET') {
+      const rl = checkRateLimit(`admin-sess:${ip}`, 60, 60 * 1000);
+      if (!rl.allowed) return sendJson(req, res, 429, { error: 'Too many requests.' }, corsHeaders, true);
       const cookies = parseCookies(req);
-      const sid = verifyToken(cookies[SESSION_COOKIE]);
-      return sendJson(res, 200, { authenticated: Boolean(sid) });
+      const sid = verifySessionToken(cookies[SESSION_COOKIE]);
+      const csrfToken = generateCsrfToken(sid || 'pre');
+      return sendJson(
+        req,
+        res,
+        200,
+        { authenticated: Boolean(sid), csrfToken },
+        {
+          ...corsHeaders,
+          'Set-Cookie': buildCookie(CSRF_COOKIE, csrfToken, { maxAgeSec: SESSION_TTL_MS / 1000, httpOnly: false, req })
+        },
+        true
+      );
     }
 
     if (pathname === '/api/admin/login' && method === 'POST') {
-      const adminPassword = process.env.ADMIN_PASSWORD;
-      if (!adminPassword) {
-        return sendJson(res, 500, { error: 'Server ADMIN_PASSWORD is not configured in .env.local.' });
+      const loginRl = checkRateLimit(`admin-login:${ip}`, 15, 15 * 60 * 1000);
+      if (!loginRl.allowed) {
+        logSecurityEvent('warn', 'rate_limit.exceeded', { ip, path: pathname });
+        return sendJson(req, res, 429, { error: 'Too many login requests. Please try again later.' }, { ...corsHeaders, 'Retry-After': String(loginRl.retrySec) }, true);
+      }
+      if (!isAdminPasswordConfigured()) {
+        logSecurityEvent('error', 'auth.misconfigured', { ip });
+        return sendJson(req, res, 500, { error: 'Server authentication is not configured.' }, corsHeaders, true);
       }
 
-      const ip = getClientIp(req);
       const now = Date.now();
       const attempt = loginAttempts.get(ip);
-
       if (attempt && attempt.lockedUntil && attempt.lockedUntil > now) {
         const retrySec = Math.ceil((attempt.lockedUntil - now) / 1000);
+        logSecurityEvent('warn', 'auth.login.locked', { ip, retrySec });
         return sendJson(
+          req,
           res,
           429,
           { error: `Too many failed attempts. Try again in ${Math.ceil(retrySec / 60)} min.` },
-          { 'Retry-After': String(retrySec) }
+          { ...corsHeaders, 'Retry-After': String(retrySec) },
+          true
         );
       }
 
       const raw = await readJsonBody(req, 16 * 1024);
       const parsed = loginSchema.safeParse(raw);
-      if (!parsed.success) return sendJson(res, 400, formatZodError(parsed.error));
+      if (!parsed.success) return sendJson(req, res, 400, formatZodError(parsed.error), corsHeaders, true);
 
-      if (!safeComparePassword(parsed.data.password, adminPassword)) {
+      if (!verifyAdminPassword(parsed.data.password)) {
         const current = (!attempt || now - attempt.firstAttempt > ATTEMPT_WINDOW_MS)
           ? { count: 1, firstAttempt: now, lockedUntil: 0 }
           : { ...attempt, count: attempt.count + 1 };
@@ -609,68 +921,102 @@ export async function handleApiRequest(req, res) {
         if (current.count >= MAX_FAILED_ATTEMPTS) {
           current.lockedUntil = now + LOCKOUT_MS;
           loginAttempts.set(ip, current);
+          logSecurityEvent('warn', 'auth.login.locked', { ip, attempts: current.count });
           return sendJson(
+            req,
             res,
             429,
             { error: 'Too many failed attempts. Locked for 15 minutes.' },
-            { 'Retry-After': String(LOCKOUT_MS / 1000) }
+            { ...corsHeaders, 'Retry-After': String(LOCKOUT_MS / 1000) },
+            true
           );
         }
         loginAttempts.set(ip, current);
         const remaining = MAX_FAILED_ATTEMPTS - current.count;
-        return sendJson(res, 401, { error: `Incorrect password. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.` });
+        logSecurityEvent('warn', 'auth.login.failed', { ip, attempts: current.count, remaining });
+        return sendJson(req, res, 401, { error: `Incorrect password. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.` }, corsHeaders, true);
       }
 
       loginAttempts.delete(ip);
       const sessionId = crypto.randomBytes(24).toString('hex');
       const expiresAt = now + SESSION_TTL_MS;
-      const signed = signToken(sessionId, expiresAt);
+      const signed = signSessionToken(sessionId, expiresAt);
+      const csrfToken = generateCsrfToken(sessionId);
+      logSecurityEvent('info', 'auth.login.success', { ip });
       return sendJson(
+        req,
         res,
         200,
-        { ok: true, authenticated: true },
-        { 'Set-Cookie': buildCookie(SESSION_COOKIE, signed, { maxAgeSec: SESSION_TTL_MS / 1000, httpOnly: true, req }) }
+        { ok: true, authenticated: true, csrfToken },
+        {
+          ...corsHeaders,
+          'Set-Cookie': [
+            buildCookie(SESSION_COOKIE, signed, { maxAgeSec: SESSION_TTL_MS / 1000, httpOnly: true, req }),
+            buildCookie(CSRF_COOKIE, csrfToken, { maxAgeSec: SESSION_TTL_MS / 1000, httpOnly: false, req })
+          ]
+        },
+        true
       );
     }
 
-    if (pathname === '/api/admin/logout' && method === 'POST') {
-      const cookies = parseCookies(req);
-      const sid = verifyToken(cookies[SESSION_COOKIE]);
-      if (sid) {
+    // -----------------------------------------------------------------------
+    // PROTECTED ADMIN ENDPOINTS (requireAdmin + rate limit + double-submit CSRF)
+    // -----------------------------------------------------------------------
+    if (isAdminRoute) {
+      const rl = checkRateLimit(
+        pathname === '/api/admin/upload' ? `admin-upload:${ip}` : `admin-api:${ip}`,
+        pathname === '/api/admin/upload' ? 20 : 120,
+        pathname === '/api/admin/upload' ? 10 * 60 * 1000 : 60 * 1000
+      );
+      if (!rl.allowed) {
+        logSecurityEvent('warn', 'rate_limit.exceeded', { ip, path: pathname });
+        return sendJson(req, res, 429, { error: 'Too many requests.' }, { ...corsHeaders, 'Retry-After': String(rl.retrySec) }, true);
+      }
+
+      const sid = requireAdmin(req, res, corsHeaders);
+      if (!sid) return true;
+
+      if (isMutating && !verifyCsrfPair(req)) {
+        logSecurityEvent('warn', 'csrf.rejected', { ip, reason: 'missing_or_invalid_token', path: pathname, method });
+        return sendJson(req, res, 403, { error: 'Invalid or missing CSRF token. Refresh the page and try again.' }, corsHeaders, true);
+      }
+
+      if (pathname === '/api/admin/logout' && method === 'POST') {
         const store = getStore();
         if (!store.revokedSessions) store.revokedSessions = {};
         store.revokedSessions[sid] = Date.now() + SESSION_TTL_MS;
-        // Prune expired revocations
         for (const [k, exp] of Object.entries(store.revokedSessions)) {
           if (exp < Date.now()) delete store.revokedSessions[k];
         }
         saveStore(store);
+        logSecurityEvent('info', 'auth.logout', { ip });
+        return sendJson(
+          req,
+          res,
+          200,
+          { ok: true, authenticated: false },
+          {
+            ...corsHeaders,
+            'Set-Cookie': [
+              buildCookie(SESSION_COOKIE, '', { maxAgeSec: 0, httpOnly: true, req }),
+              buildCookie(CSRF_COOKIE, '', { maxAgeSec: 0, httpOnly: false, req })
+            ]
+          },
+          true
+        );
       }
-      return sendJson(
-        res,
-        200,
-        { ok: true, authenticated: false },
-        { 'Set-Cookie': buildCookie(SESSION_COOKIE, '', { maxAgeSec: 0, httpOnly: true, req }) }
-      );
-    }
-
-    // -----------------------------------------------------------------------
-    // PROTECTED ADMIN ENDPOINTS (EVERY ONE CHECKS requireAdmin!)
-    // -----------------------------------------------------------------------
-    if (pathname.startsWith('/api/admin/')) {
-      const sid = requireAdmin(req, res);
-      if (!sid) return true;
 
       if (pathname === '/api/admin/overview' && method === 'GET') {
         const range = parsedUrl.searchParams.get('range') || '7d';
-        return sendJson(res, 200, buildOverviewData(range));
+        const safeRange = (range === '30d' || range === 'all') ? range : '7d';
+        return sendJson(req, res, 200, buildOverviewData(safeRange), corsHeaders, true);
       }
 
       if (pathname === '/api/admin/products' && method === 'GET') {
         const store = getStore();
-        const search = (parsedUrl.searchParams.get('search') || '').trim().toLowerCase();
-        const category = (parsedUrl.searchParams.get('category') || '').trim();
-        const stockFilter = (parsedUrl.searchParams.get('stock') || '').trim();
+        const search = sanitizeControlChars(parsedUrl.searchParams.get('search') || '').slice(0, 100).toLowerCase();
+        const category = sanitizeControlChars(parsedUrl.searchParams.get('category') || '').slice(0, 60);
+        const stockFilter = sanitizeControlChars(parsedUrl.searchParams.get('stock') || '').slice(0, 16);
         const lowThresh = Number(store.settings.lowStockThreshold) || 5;
 
         const filtered = store.products.filter((p) => {
@@ -683,13 +1029,13 @@ export async function handleApiRequest(req, res) {
         });
 
         const brands = [...new Set(store.products.map((p) => p.brand).filter(Boolean))].sort();
-        return sendJson(res, 200, { products: filtered, total: store.products.length, brands });
+        return sendJson(req, res, 200, { products: filtered, total: store.products.length, brands }, corsHeaders, true);
       }
 
       if (pathname === '/api/admin/products' && method === 'POST') {
         const raw = await readJsonBody(req);
         const parsed = productSchema.safeParse(raw);
-        if (!parsed.success) return sendJson(res, 400, formatZodError(parsed.error));
+        if (!parsed.success) return sendJson(req, res, 400, formatZodError(parsed.error), corsHeaders, true);
 
         const data = parsed.data;
         const store = getStore();
@@ -713,18 +1059,19 @@ export async function handleApiRequest(req, res) {
         };
         store.products.unshift(product);
         saveStore(store);
-        return sendJson(res, 201, { ok: true, product });
+        logSecurityEvent('info', 'admin.product.created', { ip, productId: id, brand: product.brand });
+        return sendJson(req, res, 201, { ok: true, product }, corsHeaders, true);
       }
 
       if (pathname.startsWith('/api/admin/products/') && method === 'PUT') {
         const id = decodeURIComponent(pathname.slice('/api/admin/products/'.length));
         const raw = await readJsonBody(req);
         const parsed = productSchema.safeParse(raw);
-        if (!parsed.success) return sendJson(res, 400, formatZodError(parsed.error));
+        if (!parsed.success) return sendJson(req, res, 400, formatZodError(parsed.error), corsHeaders, true);
 
         const store = getStore();
         const idx = store.products.findIndex((p) => p.id === id);
-        if (idx === -1) return sendJson(res, 404, { error: 'Product not found.' });
+        if (idx === -1) return sendJson(req, res, 404, { error: 'Product not found.' }, corsHeaders, true);
 
         const data = parsed.data;
         const disc = (data.discountPrice === '' || data.discountPrice === undefined || data.discountPrice === null) ? null : Number(data.discountPrice);
@@ -744,43 +1091,52 @@ export async function handleApiRequest(req, res) {
         };
         store.products[idx] = updated;
         saveStore(store);
-        return sendJson(res, 200, { ok: true, product: updated });
+        logSecurityEvent('info', 'admin.product.updated', { ip, productId: id });
+        return sendJson(req, res, 200, { ok: true, product: updated }, corsHeaders, true);
       }
 
       if (pathname.startsWith('/api/admin/products/') && method === 'DELETE') {
         const id = decodeURIComponent(pathname.slice('/api/admin/products/'.length));
         const store = getStore();
         const idx = store.products.findIndex((p) => p.id === id);
-        if (idx === -1) return sendJson(res, 404, { error: 'Product not found.' });
+        if (idx === -1) return sendJson(req, res, 404, { error: 'Product not found.' }, corsHeaders, true);
         const [removed] = store.products.splice(idx, 1);
         saveStore(store);
-        return sendJson(res, 200, { ok: true, deletedId: removed.id });
+        logSecurityEvent('info', 'admin.product.deleted', { ip, productId: removed.id });
+        return sendJson(req, res, 200, { ok: true, deletedId: removed.id }, corsHeaders, true);
       }
 
       if (pathname === '/api/admin/upload' && method === 'POST') {
         const raw = await readJsonBody(req, 6 * 1024 * 1024);
         const parsed = uploadSchema.safeParse(raw);
-        if (!parsed.success) return sendJson(res, 400, formatZodError(parsed.error));
-        const url = validateAndSaveImageUpload(parsed.data.dataUrl);
-        return sendJson(res, 201, { ok: true, url });
+        if (!parsed.success) return sendJson(req, res, 400, formatZodError(parsed.error), corsHeaders, true);
+        try {
+          const url = validateAndSaveImageUpload(parsed.data.dataUrl, parsed.data.filename);
+          logSecurityEvent('info', 'admin.upload.ok', { ip });
+          return sendJson(req, res, 201, { ok: true, url }, corsHeaders, true);
+        } catch (err) {
+          logSecurityEvent('warn', 'upload.rejected', { ip, reason: err.message });
+          throw err;
+        }
       }
 
       if (pathname === '/api/admin/orders' && method === 'GET') {
         const store = getStore();
         const sorted = [...store.orders].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-        return sendJson(res, 200, { orders: sorted });
+        return sendJson(req, res, 200, { orders: sorted }, corsHeaders, true);
       }
 
       if (pathname === '/api/admin/orders' && method === 'POST') {
         const raw = await readJsonBody(req, 64 * 1024);
         const parsed = manualOrderSchema.safeParse(raw);
-        if (!parsed.success) return sendJson(res, 400, formatZodError(parsed.error));
+        if (!parsed.success) return sendJson(req, res, 400, formatZodError(parsed.error), corsHeaders, true);
 
         const total = parsed.data.items.reduce((acc, it) => acc + it.qty * it.unitPrice, 0);
         const order = {
-          id: `AR-${String(Date.now()).slice(-6)}`,
+          id: `AR-${String(Date.now()).slice(-5)}${crypto.randomInt(10, 99)}`,
           customerName: parsed.data.customerName,
           customerPhone: parsed.data.customerPhone,
+          notes: parsed.data.notes || '',
           items: parsed.data.items,
           total: Number(total.toFixed(2)),
           status: parsed.data.status,
@@ -790,56 +1146,60 @@ export async function handleApiRequest(req, res) {
         const store = getStore();
         store.orders.unshift(order);
         saveStore(store);
-        return sendJson(res, 201, { ok: true, order });
+        logSecurityEvent('info', 'admin.order.created', { ip, orderId: order.id });
+        return sendJson(req, res, 201, { ok: true, order }, corsHeaders, true);
       }
 
       if (pathname.startsWith('/api/admin/orders/') && method === 'PATCH') {
         const id = decodeURIComponent(pathname.slice('/api/admin/orders/'.length));
         const raw = await readJsonBody(req, 16 * 1024);
         const parsed = orderStatusSchema.safeParse(raw);
-        if (!parsed.success) return sendJson(res, 400, formatZodError(parsed.error));
+        if (!parsed.success) return sendJson(req, res, 400, formatZodError(parsed.error), corsHeaders, true);
 
         const store = getStore();
         const order = store.orders.find((o) => o.id === id);
-        if (!order) return sendJson(res, 404, { error: 'Order not found.' });
+        if (!order) return sendJson(req, res, 404, { error: 'Order not found.' }, corsHeaders, true);
         order.status = parsed.data.status;
         order.updatedAt = new Date().toISOString();
         saveStore(store);
-        return sendJson(res, 200, { ok: true, order });
+        logSecurityEvent('info', 'admin.order.updated', { ip, orderId: id, status: order.status });
+        return sendJson(req, res, 200, { ok: true, order }, corsHeaders, true);
       }
 
       if (pathname.startsWith('/api/admin/orders/') && method === 'DELETE') {
         const id = decodeURIComponent(pathname.slice('/api/admin/orders/'.length));
         const store = getStore();
         const idx = store.orders.findIndex((o) => o.id === id);
-        if (idx === -1) return sendJson(res, 404, { error: 'Order not found.' });
+        if (idx === -1) return sendJson(req, res, 404, { error: 'Order not found.' }, corsHeaders, true);
         store.orders.splice(idx, 1);
         saveStore(store);
-        return sendJson(res, 200, { ok: true, deletedId: id });
+        logSecurityEvent('info', 'admin.order.deleted', { ip, orderId: id });
+        return sendJson(req, res, 200, { ok: true, deletedId: id }, corsHeaders, true);
       }
 
       if (pathname === '/api/admin/settings' && method === 'GET') {
-        return sendJson(res, 200, { settings: getStore().settings });
+        return sendJson(req, res, 200, { settings: getStore().settings }, corsHeaders, true);
       }
 
       if (pathname === '/api/admin/settings' && method === 'PUT') {
         const raw = await readJsonBody(req, 32 * 1024);
         const parsed = settingsSchema.safeParse(raw);
-        if (!parsed.success) return sendJson(res, 400, formatZodError(parsed.error));
+        if (!parsed.success) return sendJson(req, res, 400, formatZodError(parsed.error), corsHeaders, true);
 
         const store = getStore();
         store.settings = { ...store.settings, ...parsed.data };
         saveStore(store);
-        return sendJson(res, 200, { ok: true, settings: store.settings });
+        logSecurityEvent('info', 'admin.settings.updated', { ip });
+        return sendJson(req, res, 200, { ok: true, settings: store.settings }, corsHeaders, true);
       }
 
-      return sendJson(res, 404, { error: 'Admin endpoint not found.' });
+      return sendJson(req, res, 404, { error: 'Admin endpoint not found.' }, corsHeaders, true);
     }
 
     return false;
   } catch (err) {
     const status = Number(err?.status) || 500;
-    console.error('[api]', method, pathname, err.message);
-    return sendJson(res, status, { error: status === 500 ? 'Internal server error' : err.message });
+    logSecurityEvent(status >= 500 ? 'error' : 'warn', 'server.error', { ip, method, path: pathname, status, message: String(err?.message || 'error') });
+    return sendJson(req, res, status, { error: status >= 500 ? 'Internal server error' : err.message }, corsHeaders, isAdminRoute);
   }
 }

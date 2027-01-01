@@ -7217,11 +7217,37 @@
       var LIVE_BRANDS = ['Avène', 'La Roche-Posay', 'SVR', 'Ducray', 'Bioderma'];
 
       function escapeHtml(str) {
-        return String(str)
+        return String(str == null ? '' : str)
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function safeUrl(val) {
+        var s = String(val || '').trim();
+        if (!s) return '#';
+        if (s.charAt(0) === '/' && s.charAt(1) !== '/') return s;
+        try {
+          var u = new URL(s);
+          return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '#';
+        } catch (err) {
+          return '#';
+        }
+      }
+
+      function safeImgSrc(val) {
+        var s = String(val || '').trim();
+        if (!s) return '';
+        if (s.charAt(0) === '/' && s.charAt(1) !== '/' && s.indexOf('..') === -1) return s;
+        if (/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
+        try {
+          var u = new URL(s);
+          return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '';
+        } catch (err) {
+          return '';
+        }
       }
 
       var brandGlidePill = document.getElementById('brandGlidePill');
@@ -7380,7 +7406,7 @@
         return (
           '<article class="p-card card-in" style="transition-delay:' + delay + 'ms">' +
             '<div class="p-media">' +
-              '<img src="' + item.image + '" alt="' + escapeHtml(item.name) + '" loading="lazy" decoding="async" />' +
+              '<img src="' + escapeHtml(safeImgSrc(item.image)) + '" alt="' + escapeHtml(item.name) + '" loading="lazy" decoding="async" />' +
               '<div class="p-tag-row">' +
                 (isOut ? '<span class="p-pill" style="background:rgba(166,58,46,0.12); color:#A63A2E; border-color:rgba(166,58,46,0.22);">Out of stock</span>' : '') +
                 '<span class="p-pill">' + escapeHtml(item.vol || item.brand) + '</span>' +
@@ -7802,7 +7828,7 @@
 
           return (
             '<div class="bag-row">' +
-              '<img src="' + entry.item.image + '" alt="' + escapeHtml(entry.item.name) + '" />' +
+              '<img src="' + escapeHtml(safeImgSrc(entry.item.image)) + '" alt="' + escapeHtml(entry.item.name) + '" />' +
               '<div class="bag-info">' +
                 '<strong>' + escapeHtml(entry.item.name) + '</strong>' +
                 '<span class="bag-meta">' + escapeHtml(entry.item.brand) + (entry.item.vol ? ' · ' + escapeHtml(entry.item.vol) : '') + '</span>' +
@@ -7845,7 +7871,7 @@
           : fmtCurrencyVal(totals.total) + (totals.hasUnpriced ? ' + TBD' : '');
 
         var locPinHtml = checkoutState.locationUrl
-          ? '<span class="co-pin-badge">&#128205; Pin attached · <a href="' + escapeHtml(checkoutState.locationUrl) + '" target="_blank" rel="noopener noreferrer">View</a> <button type="button" id="removePinBtn" aria-label="Remove location pin">&times;</button></span>'
+          ? '<span class="co-pin-badge">&#128205; Pin attached · <a href="' + escapeHtml(safeUrl(checkoutState.locationUrl)) + '" target="_blank" rel="noopener noreferrer">View</a> <button type="button" id="removePinBtn" aria-label="Remove location pin">&times;</button></span>'
           : '';
 
         var deliveryFields = isPickup
@@ -7853,7 +7879,7 @@
             '<div class="co-pickup-card">' +
               '<strong>Ready for pickup at Al-Rym Para, Lebanon</strong>' +
               '<span>We will confirm your exact pickup readiness &amp; total on WhatsApp shortly after you submit.</span>' +
-              '<a href="' + escapeHtml(storeSettings.mapsUrl || 'https://maps.app.goo.gl/hSMYk6un1inzMHaT6') + '" target="_blank" rel="noopener noreferrer">Open Google Maps Directions &rarr;</a>' +
+              '<a href="' + escapeHtml(safeUrl(storeSettings.mapsUrl || 'https://maps.app.goo.gl/hSMYk6un1inzMHaT6')) + '" target="_blank" rel="noopener noreferrer">Open Google Maps Directions &rarr;</a>' +
             '</div>'
           )
           : (
@@ -8037,7 +8063,7 @@
               '<div class="fatoura-meta-item"><label>Payment</label><span>' + escapeHtml(order.paymentMethod || 'Cash on Delivery') + (String(order.paymentMethod || '').indexOf('Cash') === 0 ? ' (' + escapeHtml(order.paymentCurrency || 'USD') + ')' : '') + '</span></div>' +
               '<div class="fatoura-meta-item is-full"><label>' + (isPickup ? 'Pickup Location' : 'Delivery Address') + '</label><span>' +
                 escapeHtml((isPickup ? 'Al-Rym Para, Lebanon' : [order.city, order.address].filter(Boolean).join(' — '))) +
-                (order.locationUrl ? ' · <a href="' + escapeHtml(order.locationUrl) + '" target="_blank" rel="noopener noreferrer">Maps Pin &nearr;</a>' : '') +
+                (order.locationUrl && safeUrl(order.locationUrl) !== '#' ? ' · <a href="' + escapeHtml(safeUrl(order.locationUrl)) + '" target="_blank" rel="noopener noreferrer">Maps Pin &nearr;</a>' : '') +
               '</span></div>' +
               (order.notes ? '<div class="fatoura-meta-item is-full"><label>Notes</label><span>' + escapeHtml(order.notes) + '</span></div>' : '') +
               '<div class="fatoura-meta-item is-full"><label>Order Status</label><span style="color:#1B6B46; font-weight:700;">' + escapeHtml(order.status || 'Pending') + ' — Awaiting WhatsApp Confirmation</span></div>' +

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>AL-RYM PARA — Admin Studio</title>
-  <meta name="robots" content="noindex, nofollow" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='22' y='6' width='20' height='52' rx='6' fill='%231E3227'/%3E%3Crect x='6' y='22' width='52' height='20' rx='6' fill='%231E3227'/%3E%3C/svg%3E" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -1923,7 +1923,8 @@
         orders: [],
         prodLimit: 40,
         confirmCallback: null,
-        pollTimer: null
+        pollTimer: null,
+        csrfToken: ''
       };
 
       var authScreen = document.getElementById('authScreen');
@@ -1942,7 +1943,45 @@
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function safeUrl(val) {
+        var s = String(val || '').trim();
+        if (!s) return '#';
+        if (s.charAt(0) === '/' && s.charAt(1) !== '/') return s;
+        try {
+          var u = new URL(s);
+          return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '#';
+        } catch (err) {
+          return '#';
+        }
+      }
+
+      function safeImgSrc(val) {
+        var s = String(val || '').trim();
+        if (!s) return '';
+        if (s.charAt(0) === '/' && s.charAt(1) !== '/' && s.indexOf('..') === -1) return s;
+        if (/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return s;
+        try {
+          var u = new URL(s);
+          return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '';
+        } catch (err) {
+          return '';
+        }
+      }
+
+      function getCookie(name) {
+        var parts = String(document.cookie || '').split(';');
+        for (var i = 0; i < parts.length; i++) {
+          var idx = parts[i].indexOf('=');
+          if (idx === -1) continue;
+          if (parts[i].slice(0, idx).trim() === name) {
+            try { return decodeURIComponent(parts[i].slice(idx + 1).trim()); } catch (e) { return parts[i].slice(idx + 1).trim(); }
+          }
+        }
+        return '';
       }
 
       function fmtMoney(val) {
@@ -1965,11 +2004,18 @@
       }
 
       async function api(url, opts) {
+        var options = Object.assign({}, opts || {});
+        var method = String(options.method || 'GET').toUpperCase();
+        var headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+        if (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
+          var csrf = state.csrfToken || getCookie('alrym_csrf');
+          if (csrf) headers['X-CSRF-Token'] = csrf;
+        }
         var res = await fetch(url, Object.assign({
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' }
-        }, opts || {}));
+          credentials: 'same-origin'
+        }, options, { headers: headers }));
         var data = await res.json().catch(function () { return {}; });
+        if (data && data.csrfToken) state.csrfToken = data.csrfToken;
         if (res.status === 401 && url !== '/api/admin/login' && url !== '/api/admin/session') {
           showAuthScreen();
           throw new Error(data.error || 'Session expired. Please log in again.');
@@ -2050,6 +2096,7 @@
 
       async function handleLogout() {
         try { await api('/api/admin/logout', { method: 'POST' }); } catch {}
+        state.csrfToken = '';
         showAuthScreen();
         toast('Logged out cleanly', 'success');
       }
@@ -2271,7 +2318,7 @@
 
             return (
               '<tr>' +
-                '<td><div class="prod-cell"><img class="prod-thumb" src="' + esc(p.image) + '" alt="" loading="lazy"/><div><div class="prod-name">' + esc(p.name) + '</div><div class="prod-meta">' + esc(p.vol || '') + '</div></div></div></td>' +
+                '<td><div class="prod-cell"><img class="prod-thumb" src="' + esc(safeImgSrc(p.image)) + '" alt="" loading="lazy"/><div><div class="prod-name">' + esc(p.name) + '</div><div class="prod-meta">' + esc(p.vol || '') + '</div></div></div></td>' +
                 '<td>' + esc(p.brand) + '</td>' +
                 '<td>' + priceHtml + '</td>' +
                 '<td>' + stockBadge + '</td>' +
@@ -2583,7 +2630,7 @@
               '<div><label>Phone</label><div>' + esc(o.customerPhone || '—') + '</div></div>' +
               '<div><label>Fulfillment</label><div>' + (isPickup ? 'In-Store Pickup' : 'Home Delivery') + '</div></div>' +
               '<div><label>Payment</label><div>' + esc(o.paymentMethod || 'Cash on Delivery') + (o.paymentCurrency ? ' (' + esc(o.paymentCurrency) + ')' : '') + '</div></div>' +
-              '<div class="is-full"><label>Location / Address</label><div>' + esc(addr) + (o.locationUrl ? ' · <a href="' + esc(o.locationUrl) + '" target="_blank" rel="noopener noreferrer" style="color:var(--emerald);">Maps Pin ↗</a>' : '') + '</div></div>' +
+              '<div class="is-full"><label>Location / Address</label><div>' + esc(addr) + (o.locationUrl && safeUrl(o.locationUrl) !== '#' ? ' · <a href="' + esc(safeUrl(o.locationUrl)) + '" target="_blank" rel="noopener noreferrer" style="color:var(--emerald);">Maps Pin ↗</a>' : '') + '</div></div>' +
               (o.notes ? '<div class="is-full"><label>Customer Notes</label><div>' + esc(o.notes) + '</div></div>' : '') +
               '<div class="is-full"><label>Status</label><div style="font-weight:600; color:var(--emerald);">' + esc(o.status) + '</div></div>' +
             '</div>' +
@@ -2635,7 +2682,7 @@
                 '<td><strong>' + esc(o.id) + '</strong>' + (payTag ? '<div class="prod-meta">' + payTag + '</div>' : '') + '</td>' +
                 '<td style="max-width:220px; white-space:normal;"><div>' + esc(o.customerName) + '</div>' +
                   (o.customerPhone ? '<div class="prod-meta">' + esc(o.customerPhone) + '</div>' : '') +
-                  (locLine ? '<div class="prod-meta">' + esc(locLine) + (o.locationUrl ? ' · <a href="' + esc(o.locationUrl) + '" target="_blank" rel="noopener noreferrer" style="color:var(--emerald);">Pin↗</a>' : '') + '</div>' : '') +
+                  (locLine ? '<div class="prod-meta">' + esc(locLine) + (o.locationUrl && safeUrl(o.locationUrl) !== '#' ? ' · <a href="' + esc(safeUrl(o.locationUrl)) + '" target="_blank" rel="noopener noreferrer" style="color:var(--emerald);">Pin↗</a>' : '') + '</div>' : '') +
                 '</td>' +
                 '<td style="max-width:240px; white-space:normal; font-size:12.5px; color:var(--ink-soft);">' + esc(itemSummary) + (o.notes ? '<div class="prod-meta" style="margin-top:3px;">Note: ' + esc(o.notes) + '</div>' : '') + '</td>' +
                 '<td><strong>' + (o.hasUnpricedItems && Number(o.subtotal || 0) === 0 ? 'TBD' : fmtMoney(o.total)) + '</strong>' + (o.deliveryFee > 0 ? '<div class="prod-meta">+' + esc(fmtMoney(o.deliveryFee)) + ' deliv.</div>' : '') + '</td>' +
