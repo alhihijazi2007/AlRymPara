@@ -3451,10 +3451,11 @@
 
       .header,
       .header.is-scrolled {
-        padding: max(12px, env(safe-area-inset-top)) 108px 8px 14px;
+        padding: max(12px, env(safe-area-inset-top)) 14px 8px 14px;
         grid-template-columns: 1fr;
         align-items: flex-start;
-        gap: 8px;
+        justify-items: stretch;
+        gap: 9px;
       }
 
       .brand,
@@ -3462,6 +3463,8 @@
         padding: 5px 12px 5px 6px;
         gap: 8px;
         align-self: flex-start;
+        justify-self: start;
+        max-width: calc(100% - 102px);
         background: rgba(246, 247, 242, 0.56);
         border-color: rgba(30, 50, 39, 0.12);
         backdrop-filter: blur(10px);
@@ -3478,8 +3481,36 @@
         letter-spacing: 0.06em;
       }
 
+      .header nav[aria-label="Primary"] {
+        display: flex;
+        justify-content: center;
+        width: 100%;
+        pointer-events: none;
+      }
+
       .nav {
-        display: none;
+        display: inline-flex;
+        max-width: 100%;
+        gap: 1px;
+        padding: 4px;
+        justify-self: center;
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+      }
+
+      .nav-glide-pill {
+        top: 4px;
+        bottom: 4px;
+      }
+
+      .nav button {
+        height: 32px;
+        padding: 0 clamp(8px, 2.5vw, 13px);
+        font-size: clamp(11px, 3vw, 13px);
+      }
+
+      .hero-actions {
+        display: none !important;
       }
 
       .header-actions {
@@ -3541,7 +3572,7 @@
       }
 
       .stage-grid {
-        padding: calc(max(12px, env(safe-area-inset-top)) + 64px) var(--edge) 0;
+        padding: calc(max(12px, env(safe-area-inset-top)) + 108px) var(--edge) 0;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -8727,7 +8758,7 @@
         targetEl.classList.add('is-visible');
         targetEl.querySelectorAll('.fade-up').forEach(function (el) { el.classList.add('is-visible'); });
 
-        var topOffset = window.innerWidth <= 820 ? 12 : 24;
+        var topOffset = window.innerWidth <= 820 ? 112 : 24;
         var targetY = Math.max(0, window.scrollY + targetEl.getBoundingClientRect().top - topOffset);
 
         try {
@@ -8808,7 +8839,7 @@
         productsSec.style.borderTopRightRadius = '0px';
 
         var rect = productsSec.getBoundingClientRect();
-        var topOffset = window.innerWidth <= 820 ? 12 : 24;
+        var topOffset = window.innerWidth <= 820 ? 112 : 24;
         var targetY = Math.max(0, window.scrollY + rect.top - topOffset);
 
         // Instant jump bypassing CSS scroll-behavior: smooth so NO intermediate animations play
@@ -9367,15 +9398,17 @@
           )
         );
 
-        anims.push(
-          exploreBtn.animate(
-            [
-              { opacity: 0, transform: 'translateY(14px)' },
-              { opacity: 1, transform: 'translateY(0)' }
-            ],
-            { duration: 640, delay: 580, easing: easeOut, fill: 'backwards' }
-          )
-        );
+        if (exploreBtn && exploreBtn.offsetParent !== null) {
+          anims.push(
+            exploreBtn.animate(
+              [
+                { opacity: 0, transform: 'translateY(14px)' },
+                { opacity: 1, transform: 'translateY(0)' }
+              ],
+              { duration: 640, delay: 580, easing: easeOut, fill: 'backwards' }
+            )
+          );
+        }
 
         hero.querySelectorAll('[data-anim="card"]').forEach(function (card, i) {
           anims.push(
