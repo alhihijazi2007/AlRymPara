@@ -2478,7 +2478,7 @@
 
       .header,
       .header.is-scrolled {
-        padding: max(6px, env(safe-area-inset-top)) 106px 6px 12px;
+        padding: max(12px, env(safe-area-inset-top)) 108px 8px 14px;
         grid-template-columns: 1fr;
         align-items: flex-start;
         gap: 8px;
@@ -2486,9 +2486,13 @@
 
       .brand,
       .header.is-scrolled .brand {
-        padding: 4px 10px 4px 4px;
+        padding: 5px 12px 5px 6px;
         gap: 8px;
         align-self: flex-start;
+        background: rgba(246, 247, 242, 0.56);
+        border-color: rgba(30, 50, 39, 0.12);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
       }
 
       .brand-oval-svg {
@@ -2497,7 +2501,7 @@
       }
 
       .brand-name {
-        font-size: 16px;
+        font-size: 15.5px;
         letter-spacing: 0.06em;
       }
 
@@ -2507,8 +2511,8 @@
 
       .header-actions {
         position: fixed;
-        top: max(6px, env(safe-area-inset-top));
-        right: 8px;
+        top: max(12px, env(safe-area-inset-top));
+        right: 14px;
         z-index: 44;
         display: flex;
         align-items: center;
@@ -2516,10 +2520,12 @@
       }
 
       .pill-cart {
-        height: 36px;
-        padding: 0 12px;
+        height: 40px;
+        padding: 0 14px;
         font-size: 13px;
         gap: 6px;
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
       }
 
       .pill-cart svg {
@@ -2539,46 +2545,64 @@
 
     @media (orientation: portrait) {
       :root {
-        --edge: clamp(18px, 5vw, 34px);
+        --edge: clamp(18px, 5vw, 32px);
       }
 
-      /* PAGE 1 PHONE HERO: Compact upper UI + wide unobstructed lower glass circle for rising hand */
+      /* Disable idle background breathing zoom on phones for silky scrolling & lower battery use */
+      .media-breath {
+        animation: none !important;
+        transform: none !important;
+      }
+
+      /* PAGE 1 PHONE HERO: Full dvh height prevents green gap behind iOS Safari toolbar */
       .hero-wrap {
-        height: 205svh;
+        height: 176svh;
+        height: 176dvh;
+        background-color: var(--bg);
+      }
+
+      .hero {
+        height: 100svh;
+        height: 100dvh;
+        min-height: 100vh;
       }
 
       .stage-grid {
-        padding: calc(max(6px, env(safe-area-inset-top)) + 58px) var(--edge) 0;
+        padding: calc(max(12px, env(safe-area-inset-top)) + 64px) var(--edge) 0;
         display: flex;
         flex-direction: column;
-        align-items: stretch;
+        align-items: center;
         justify-content: flex-start;
         gap: 14px;
       }
 
+      /* Perfectly centered editorial quote + rule + CTA */
       .copy {
         width: 100%;
         max-width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
       }
 
       .headline {
-        font-size: clamp(32px, 9.2vw, 48px);
-        line-height: 1.08;
+        text-align: center;
+        font-size: clamp(34px, 9.5vw, 48px);
+        line-height: 1.09;
+        letter-spacing: -0.02em;
       }
 
-      /* Group 4 desktop lines cleanly into 2 balanced portrait lines so glass circle stays unobstructed */
+      /* Group 4 desktop lines cleanly into 2 balanced portrait lines with natural single spacing */
       .headline .line-mask {
         display: inline-block;
-        margin-right: 0.18em;
+        margin-right: 0;
+        padding-right: 0.04em;
       }
 
       .headline .line-mask:nth-child(2)::after {
         content: '';
         display: block;
-      }
-
-      .headline .line-mask:nth-child(2) {
-        margin-right: 0;
       }
 
       .headline .mobile-br {
@@ -2587,20 +2611,24 @@
       }
 
       .quote-rule {
-        margin-top: 12px;
-        width: 44px;
+        margin: 12px auto 0;
+        width: 48px;
       }
 
       .hero-actions {
-        margin-top: 12px;
+        margin-top: 14px;
+        width: 100%;
+        justify-content: center;
       }
 
       .copy-cta {
-        height: 42px;
-        padding: 0 20px;
+        margin: 0 auto;
+        height: 44px;
+        padding: 0 24px;
         font-size: 13.5px;
       }
 
+      /* 3 KPI cards aligned on the exact same horizontal baseline (no wrapping on card 3) */
       .metrics {
         flex-direction: row;
         gap: 8px;
@@ -2612,51 +2640,65 @@
         min-width: 0;
         width: auto;
         height: auto;
-        min-height: 82px;
+        min-height: 86px;
         border-radius: 14px;
-        padding: 10px 10px;
-        gap: 4px;
+        padding: 11px 6px;
+        gap: 5px;
+        align-items: center;
+        text-align: center;
+        justify-content: space-between;
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
       }
 
       .metric-head {
-        font-size: 8.5px;
-        letter-spacing: 0.06em;
-        gap: 4px;
+        font-size: 7.7px;
+        letter-spacing: 0.03em;
+        gap: 3px;
+        white-space: nowrap;
+        justify-content: center;
       }
 
       .metric-head svg {
-        width: 11px;
-        height: 11px;
+        width: 10.5px;
+        height: 10.5px;
       }
 
       .metric-val {
-        font-size: clamp(20px, 5.5vw, 28px);
+        font-size: clamp(21px, 5.8vw, 27px);
       }
 
       .metric-sub {
-        font-size: 8.5px;
-        letter-spacing: 0.06em;
+        font-size: 8px;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
       }
 
+      /* Seamless top & bottom feather so ZERO hard green stripe appears under the wrist */
       .media-box {
-        width: max(118vw, calc(56svh * 16 / 9));
+        bottom: 0;
+        width: max(124vw, calc(60dvh * 16 / 9));
+        height: 60svh;
+        height: 60dvh;
         min-height: 0;
-        height: auto;
-        max-height: 58svh;
-        -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 100%);
-        mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 100%);
+        max-height: 60dvh;
+        aspect-ratio: auto;
+        -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 84%, transparent 100%);
+        mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 84%, transparent 100%);
       }
 
-      /* PAGE 2 PHONE: Full-bleed vertical 9:16 video feathered smoothly into sage + animated quote */
+      /* PAGE 2 PHONE: Seamless overlap dissolves Hero into Serum Video with ZERO green bar */
       .chapter-video-story {
-        margin-top: 0;
+        margin-top: -12svh;
+        margin-top: -12dvh;
         height: auto;
-        background-color: var(--bg);
+        background-color: transparent;
       }
 
       .video-sticky {
         position: relative;
         height: auto;
+        background-color: transparent;
       }
 
       .video-stage-inner {
@@ -2664,6 +2706,7 @@
         flex-direction: column;
         align-items: stretch;
         padding-bottom: 52px;
+        background: linear-gradient(180deg, rgba(183, 190, 169, 0) 0%, #B7BEA9 14%, #B7BEA9 100%);
         opacity: 1 !important;
         transform: none !important;
         -webkit-mask-image: none !important;
@@ -2677,10 +2720,11 @@
       .video-media-col {
         position: relative;
         width: 100%;
-        height: 58svh;
-        min-height: 360px;
-        -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 72%, transparent 100%);
-        mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 72%, transparent 100%);
+        height: 54svh;
+        height: 54dvh;
+        min-height: 320px;
+        -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.55) 14%, #000 28%, #000 72%, transparent 100%);
+        mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.55) 14%, #000 28%, #000 72%, transparent 100%);
       }
 
       .video-edge-blend {
@@ -2711,11 +2755,13 @@
 
       .brands-sticky {
         background-color: var(--bg);
+        height: 100svh;
+        height: 100dvh;
         display: flex;
         flex-direction: column;
         justify-content: center;
         gap: 10px;
-        padding: calc(max(6px, env(safe-area-inset-top)) + 48px) 0 max(14px, env(safe-area-inset-bottom));
+        padding: calc(max(12px, env(safe-area-inset-top)) + 52px) 0 max(16px, env(safe-area-inset-bottom));
       }
 
       .brands-mobile-head {
@@ -2837,11 +2883,14 @@
 
       .brand-tabs {
         width: 100%;
-        border-radius: 20px;
+        padding: 6px;
+        border-radius: 999px;
         flex-wrap: nowrap;
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
       }
 
       .brand-tabs::-webkit-scrollbar {
@@ -2850,9 +2899,6 @@
 
       .brand-tab-btn {
         flex: 0 0 auto;
-      }
-
-      .brand-tab-btn {
         padding: 9px 14px;
         font-size: 13px;
       }
@@ -7044,20 +7090,28 @@
       var smoothScroll = window.scrollY;
       var smoothBrandU = 0;
       var brandIsLrp = false;
+      var lastScrolledFlag = null;
+      var lastDarkFlag = null;
+      var scrollRafId = null;
 
       function updateScrollChoreography() {
         var vh = window.innerHeight || 900;
         var vw = window.innerWidth || 1440;
         var rawY = window.scrollY;
-        smoothScroll += (rawY - smoothScroll) * (reducedMotion ? 1 : 0.14);
-        if (Math.abs(rawY - smoothScroll) < 0.25) smoothScroll = rawY;
+        var lerpK = reducedMotion ? 1 : 0.16;
+        smoothScroll += (rawY - smoothScroll) * lerpK;
+        if (Math.abs(rawY - smoothScroll) < 0.35) smoothScroll = rawY;
 
         var docHeight = Math.max(1, document.documentElement.scrollHeight - vh);
         var globalProgress = clamp01(rawY / docHeight);
         scrollRailFill.style.transform = 'scaleX(' + globalProgress.toFixed(4) + ')';
 
-        // Adaptive Header (Scrolled Glass + Dark Forest Auto-Inversion using topmost layer)
-        siteHeader.classList.toggle('is-scrolled', rawY > 56);
+        // Adaptive Header (only toggle DOM classes when state actually flips)
+        var nextScrolled = rawY > 56;
+        if (nextScrolled !== lastScrolledFlag) {
+          lastScrolledFlag = nextScrolled;
+          siteHeader.classList.toggle('is-scrolled', nextScrolled);
+        }
         var activeTheme = 'light';
         for (var i = 0; i < themeSections.length; i++) {
           var dr = themeSections[i].getBoundingClientRect();
@@ -7065,29 +7119,36 @@
             activeTheme = themeSections[i].getAttribute('data-header-theme') || 'light';
           }
         }
-        siteHeader.classList.toggle('is-dark', activeTheme === 'dark');
+        var nextDark = activeTheme === 'dark';
+        if (nextDark !== lastDarkFlag) {
+          lastDarkFlag = nextDark;
+          siteHeader.classList.toggle('is-dark', nextDark);
+        }
 
-        if (reducedMotion) return;
+        if (reducedMotion) return false;
 
         var isPortrait = vh > vw;
+        var needsMoreFrames = Math.abs(rawY - smoothScroll) >= 0.35;
 
-        // 1A) ONLY THE HAND RISES FROM DOWN TO UP ON INITIAL SCROLL (Quote is already on screen)
-        var handSpan = isPortrait ? vh * 0.52 : vh * 0.65;
-        var handRaw = clamp01(smoothScroll / handSpan);
-        var handRise = easeOutCubic(handRaw);
-        heroHandWrap.style.transform = 'translate3d(0,' + ((1 - handRise) * 86).toFixed(2) + '%,0)';
-        heroHandWrap.style.opacity = String(clamp01(handRaw * 2.6).toFixed(3));
+        // 1A) ONLY THE HAND RISES FROM DOWN TO UP ON INITIAL SCROLL (skip writes when scrolled far past hero)
+        if (smoothScroll <= vh * 2.4) {
+          var handSpan = isPortrait ? vh * 0.44 : vh * 0.65;
+          var handRaw = clamp01(smoothScroll / handSpan);
+          var handRise = easeOutCubic(handRaw);
+          heroHandWrap.style.transform = 'translate3d(0,' + ((1 - handRise) * 86).toFixed(2) + '%,0)';
+          heroHandWrap.style.opacity = String(clamp01(handRaw * 2.6).toFixed(3));
 
-        // 1B) HERO SEAMLESS SAGE DISSOLVE INTO PAGE 2 (Starts after hand arrives in glass circle)
-        var exitStart = isPortrait ? vh * 0.72 : vh * 0.85;
-        var exitSpan = isPortrait ? vh * 0.55 : vh * 0.88;
-        var heroExit = clamp01((smoothScroll - exitStart) / exitSpan);
-        heroCopy.style.transform = 'translate3d(0,' + (-heroExit * (isPortrait ? 42 : 68)).toFixed(1) + 'px,0)';
-        heroCopy.style.opacity = String(clamp01(1 - heroExit * 1.45).toFixed(3));
-        heroMetrics.style.transform = 'translate3d(0,' + (-heroExit * (isPortrait ? 52 : 92)).toFixed(1) + 'px,0)';
-        heroMetrics.style.opacity = String(clamp01(1 - heroExit * 1.5).toFixed(3));
-        heroMediaLayer.style.transform = 'scale(' + (1 + heroExit * 0.055).toFixed(4) + ')';
-        heroMediaLayer.style.opacity = String(clamp01(1 - heroExit * 1.15).toFixed(3));
+          // 1B) HERO SEAMLESS SAGE DISSOLVE INTO PAGE 2
+          var exitStart = isPortrait ? vh * 0.56 : vh * 0.85;
+          var exitSpan = isPortrait ? vh * 0.46 : vh * 0.88;
+          var heroExit = clamp01((smoothScroll - exitStart) / exitSpan);
+          heroCopy.style.transform = 'translate3d(0,' + (-heroExit * (isPortrait ? 34 : 68)).toFixed(1) + 'px,0)';
+          heroCopy.style.opacity = String(clamp01(1 - heroExit * 1.35).toFixed(3));
+          heroMetrics.style.transform = 'translate3d(0,' + (-heroExit * (isPortrait ? 44 : 92)).toFixed(1) + 'px,0)';
+          heroMetrics.style.opacity = String(clamp01(1 - heroExit * 1.4).toFixed(3));
+          heroMediaLayer.style.transform = isPortrait ? 'none' : 'scale(' + (1 + heroExit * 0.055).toFixed(4) + ')';
+          heroMediaLayer.style.opacity = String(clamp01(1 - heroExit * 1.15).toFixed(3));
+        }
 
         // 2) PAGE 2: FEATHERED SERUM-DROP VIDEO (PLAYS ONCE) + CHOREOGRAPHED WORD ENTRANCE
         var vsRect = videoStorySec.getBoundingClientRect();
@@ -7199,26 +7260,47 @@
           }
         }
 
-        // 4) PRODUCT COLLECTION SHEET RISE
-        var prodRect = productsSec.getBoundingClientRect();
-        var prodEnter = clamp01((vh - prodRect.top) / (vh * 0.85));
-        var prodRadius = Math.max(0, Math.round((1 - prodEnter) * 38));
-        productsSec.style.borderTopLeftRadius = prodRadius + 'px';
-        productsSec.style.borderTopRightRadius = prodRadius + 'px';
+        if (Math.abs(targetBrandU - smoothBrandU) >= 0.0008) needsMoreFrames = true;
 
-        // 5) FLOATING BOTANICAL PARALLAX LEAVES
-        for (var p = 0; p < parallaxNodes.length; p++) {
-          var node = parallaxNodes[p];
-          var speed = Number(node.getAttribute('data-parallax')) || 0;
-          var nr = node.getBoundingClientRect();
-          var centerOffset = (nr.top + nr.height * 0.5) - vh * 0.5;
-          node.style.transform = 'translate3d(0,' + (centerOffset * speed).toFixed(1) + 'px,0) rotate(' + (centerOffset * speed * 0.06).toFixed(2) + 'deg)';
+        // 4) PRODUCT COLLECTION SHEET RISE (Desktop only — avoids repainting 71+ cards on phone scroll!)
+        if (!isPortrait) {
+          var prodRect = productsSec.getBoundingClientRect();
+          if (prodRect.top < vh * 1.2 && prodRect.top > -vh * 0.5) {
+            var prodEnter = clamp01((vh - prodRect.top) / (vh * 0.85));
+            var prodRadius = Math.max(0, Math.round((1 - prodEnter) * 38));
+            productsSec.style.borderTopLeftRadius = prodRadius + 'px';
+            productsSec.style.borderTopRightRadius = prodRadius + 'px';
+          }
+          // 5) FLOATING BOTANICAL PARALLAX LEAVES
+          for (var p = 0; p < parallaxNodes.length; p++) {
+            var node = parallaxNodes[p];
+            var speed = Number(node.getAttribute('data-parallax')) || 0;
+            var nr = node.getBoundingClientRect();
+            if (nr.bottom > -200 && nr.top < vh + 200) {
+              var centerOffset = (nr.top + nr.height * 0.5) - vh * 0.5;
+              node.style.transform = 'translate3d(0,' + (centerOffset * speed).toFixed(1) + 'px,0) rotate(' + (centerOffset * speed * 0.06).toFixed(2) + 'deg)';
+            }
+          }
         }
+
+        return needsMoreFrames;
       }
+
+      // Demand-driven 60fps loop: runs ONLY while scrolling or lerping (0% idle CPU on phones!)
+      function scheduleScrollFrame() {
+        if (scrollRafId !== null) return;
+        scrollRafId = requestAnimationFrame(function () {
+          scrollRafId = null;
+          var keepGoing = updateScrollChoreography();
+          if (keepGoing) scheduleScrollFrame();
+        });
+      }
+
+      window.addEventListener('scroll', scheduleScrollFrame, { passive: true });
+      window.addEventListener('resize', scheduleScrollFrame, { passive: true });
 
       function rafLoop() {
         updateScrollChoreography();
-        requestAnimationFrame(rafLoop);
       }
 
       /* =======================================================================
