@@ -12,7 +12,7 @@ const SEED_PATH = path.join(ROOT_DIR, 'server', 'seed.json');
 const DEFAULT_SETTINGS = {
   storeName: 'AL-RYM PARA',
   whatsappNumber: '96181865489',
-  instagramHandle: 'alrym_pharmacy',
+  instagramHandle: 'alrym_parapharmacy',
   mapsUrl: 'https://maps.app.goo.gl/hSMYk6un1inzMHaT6',
   currency: '$',
   deliveryFee: 3,
