@@ -1,9 +1,11 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
 const ROOT_DIR = process.cwd();
-const DATA_DIR = path.join(ROOT_DIR, 'data');
+const IS_VERCEL = Boolean(process.env.VERCEL);
+const DATA_DIR = IS_VERCEL ? path.join(os.tmpdir(), 'alrym-data') : path.join(ROOT_DIR, 'data');
 const STORE_PATH = path.join(DATA_DIR, 'store.json');
 const SEED_PATH = path.join(ROOT_DIR, 'server', 'seed.json');
 
@@ -51,7 +53,8 @@ function buildInitialStore() {
       seenByDay: {}
     },
     settings: { ...DEFAULT_SETTINGS },
-    sessions: {}
+    sessions: {},
+    revokedSessions: {}
   };
 }
 
@@ -79,7 +82,8 @@ export function getStore() {
           }
         : { total: 0, daily: {}, seenByDay: {} },
       settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
-      sessions: raw.sessions && typeof raw.sessions === 'object' ? raw.sessions : {}
+      sessions: raw.sessions && typeof raw.sessions === 'object' ? raw.sessions : {},
+      revokedSessions: raw.revokedSessions && typeof raw.revokedSessions === 'object' ? raw.revokedSessions : {}
     };
   } catch (err) {
     console.error('[db] Corrupt store.json, rebuilding:', err.message);

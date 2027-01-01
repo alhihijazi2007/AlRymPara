@@ -24,39 +24,44 @@ function getSessionSecret() {
   if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
     return process.env.SESSION_SECRET;
   }
-  // Ephemeral fallback if SESSION_SECRET is unset (invalidates on restart, never hardcoded weak string)
+  // Derived from ADMIN_PASSWORD on serverless if SESSION_SECRET wasn't separately set (still never hardcoded!)
+  if (process.env.ADMIN_PASSWORD) {
+    return crypto.createHash('sha256').update(`alrym-session::${process.env.ADMIN_PASSWORD}`).digest('hex');
+  }
   if (!globalThis.__alrymTempSecret) {
     globalThis.__alrymTempSecret = crypto.randomBytes(32).toString('hex');
   }
   return globalThis.__alrymTempSecret;
 }
 
-function signToken(sessionId) {
-  const sig = crypto.createHmac('sha256', getSessionSecret()).update(sessionId).digest('hex');
-  return `${sessionId}.${sig}`;
+function signToken(sessionId, expiresAt) {
+  const payload = Buffer.from(JSON.stringify({ sid: sessionId, exp: expiresAt }), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
 }
 
 function verifyToken(rawToken) {
   if (!rawToken || typeof rawToken !== 'string') return null;
   const dot = rawToken.indexOf('.');
   if (dot <= 0) return null;
-  const sessionId = rawToken.slice(0, dot);
+  const payload = rawToken.slice(0, dot);
   const sig = rawToken.slice(dot + 1);
-  const expected = crypto.createHmac('sha256', getSessionSecret()).update(sessionId).digest('hex');
+  const expected = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
   const a = Buffer.from(sig, 'utf8');
   const b = Buffer.from(expected, 'utf8');
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
 
-  const store = getStore();
-  const sess = store.sessions[sessionId];
-  if (!sess || sess.expiresAt < Date.now()) {
-    if (sess) {
-      delete store.sessions[sessionId];
-      saveStore(store);
-    }
+  let data = null;
+  try {
+    data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  } catch {
     return null;
   }
-  return sessionId;
+  if (!data || !data.sid || !data.exp || Number(data.exp) < Date.now()) return null;
+
+  const store = getStore();
+  if (store.revokedSessions && store.revokedSessions[data.sid]) return null;
+  return data.sid;
 }
 
 function safeComparePassword(input, expected) {
@@ -113,6 +118,17 @@ function sendJson(res, status, data, extraHeaders = {}) {
 
 function readJsonBody(req, maxBytes = 6 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
+    // Support Vercel serverless pre-parsed req.body without hanging on consumed stream
+    if (req.body !== undefined && req.body !== null) {
+      if (typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return resolve(req.body);
+      const rawText = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body);
+      if (!rawText) return resolve({});
+      try {
+        return resolve(JSON.parse(rawText));
+      } catch {
+        return reject(Object.assign(new Error('Invalid JSON body'), { status: 400 }));
+      }
+    }
     const chunks = [];
     let total = 0;
     req.on('data', (chunk) => {
@@ -151,6 +167,7 @@ function isSafeImagePath(val) {
   if (!val || typeof val !== 'string') return false;
   const trimmed = val.trim();
   if (trimmed.startsWith('/')) return !trimmed.startsWith('//') && !trimmed.includes('..');
+  if (/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) return trimmed.length <= 2 * 1024 * 1024;
   try {
     const u = new URL(trimmed);
     return u.protocol === 'https:' || u.protocol === 'http:';
@@ -401,6 +418,13 @@ function validateAndSaveImageUpload(dataUrl) {
     throw Object.assign(new Error('Uploaded file signature does not match an image format.'), { status: 400 });
   }
 
+  if (process.env.VERCEL) {
+    if (buf.length > 1.2 * 1024 * 1024) {
+      throw Object.assign(new Error('Image must be under 1.2 MB on serverless hosting (or paste an image URL).'), { status: 400 });
+    }
+    return dataUrl;
+  }
+
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   const fileName = `upload-${crypto.randomBytes(8).toString('hex')}${ext}`;
   fs.writeFileSync(path.join(UPLOADS_DIR, fileName), buf);
@@ -541,16 +565,9 @@ export async function handleApiRequest(req, res) {
       }
 
       loginAttempts.delete(ip);
-      const store = getStore();
-      // Prune expired sessions
-      for (const [k, s] of Object.entries(store.sessions)) {
-        if (!s || s.expiresAt < now) delete store.sessions[k];
-      }
       const sessionId = crypto.randomBytes(24).toString('hex');
-      store.sessions[sessionId] = { createdAt: now, expiresAt: now + SESSION_TTL_MS };
-      saveStore(store);
-
-      const signed = signToken(sessionId);
+      const expiresAt = now + SESSION_TTL_MS;
+      const signed = signToken(sessionId, expiresAt);
       return sendJson(
         res,
         200,
@@ -564,7 +581,12 @@ export async function handleApiRequest(req, res) {
       const sid = verifyToken(cookies[SESSION_COOKIE]);
       if (sid) {
         const store = getStore();
-        delete store.sessions[sid];
+        if (!store.revokedSessions) store.revokedSessions = {};
+        store.revokedSessions[sid] = Date.now() + SESSION_TTL_MS;
+        // Prune expired revocations
+        for (const [k, exp] of Object.entries(store.revokedSessions)) {
+          if (exp < Date.now()) delete store.revokedSessions[k];
+        }
         saveStore(store);
       }
       return sendJson(
