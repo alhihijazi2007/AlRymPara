@@ -3697,6 +3697,13 @@
     (function () {
       'use strict';
 
+      if ('scrollRestoration' in history) {
+        history.scrollRestoration = 'manual';
+      }
+      if (!window.location.hash) {
+        window.scrollTo(0, 0);
+      }
+
       var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
       /* =======================================================================
@@ -6255,8 +6262,10 @@
         });
         if (matchedBtn) {
           glideBrandPill(matchedBtn, { instant: !!instantPill });
+          // Horizontal-only centering inside #brandTabs (NEVER scrolls the vertical page!)
           if (!instantPill && brandTabs.scrollWidth > brandTabs.clientWidth) {
-            matchedBtn.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reducedMotion ? 'auto' : 'smooth' });
+            var targetLeft = matchedBtn.offsetLeft - (brandTabs.clientWidth - matchedBtn.offsetWidth) * 0.5;
+            brandTabs.scrollTo({ left: Math.max(0, targetLeft), behavior: reducedMotion ? 'auto' : 'smooth' });
           }
         } else if (brandGlidePill) {
           brandGlidePill.classList.remove('is-visible');
@@ -6319,8 +6328,8 @@
         );
       }
 
-      function renderProducts() {
-        renderBrandTabs();
+      function renderProducts(instantPill) {
+        renderBrandTabs(!!instantPill);
 
         var isLive = LIVE_BRANDS.indexOf(activeBrand) !== -1;
         if (activeBrandTitleEl) {
@@ -6909,7 +6918,7 @@
               storeSettings = Object.assign({}, storeSettings, data.settings);
             }
             updateBrandTabCounts();
-            renderProducts();
+            renderProducts(true);
             requestAnimationFrame(function () { renderBrandTabs(true); });
           })
           .catch(function () {});
@@ -7425,8 +7434,12 @@
       /* =======================================================================
          10. BOOT
       ======================================================================= */
-      renderProducts();
+      renderProducts(true);
       renderBag();
+      if (!window.location.hash) {
+        window.scrollTo(0, 0);
+        smoothScroll = 0;
+      }
 
       var fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
       var photoReady = Promise.all([waitForPhoto(heroPhoto), waitForPhoto(heroHandPhoto)]);
