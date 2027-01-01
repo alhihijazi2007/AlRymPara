@@ -53,6 +53,8 @@ function buildSecurityHeaders(req, { isAdmin = false, isUpload = false } = {}) {
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self), payment=()',
     'Cross-Origin-Opener-Policy': 'same-origin',
+    'X-DNS-Prefetch-Control': 'off',
+    'X-Permitted-Cross-Domain-Policies': 'none',
     'Content-Security-Policy': isUpload ? "default-src 'none'; sandbox" : CSP_VALUE
   };
   if (isHttps || process.env.NODE_ENV === 'production') {
@@ -65,10 +67,12 @@ function buildSecurityHeaders(req, { isAdmin = false, isUpload = false } = {}) {
 }
 
 function isBlockedPath(urlPath) {
-  const parts = urlPath.split('/').filter(Boolean);
+  const normalized = String(urlPath || '').replace(/\\/g, '/');
+  if (normalized.includes('\0')) return true;
+  const parts = normalized.split('/').filter(Boolean);
   if (parts.some((p) => p.startsWith('.') || p === '..')) return true;
-  if (/^\/(?:server|data|api\/handler|package(?:-lock)?\.json|vite\.config|vercel\.json)/i.test(urlPath)) return true;
-  const ext = path.extname(urlPath).toLowerCase();
+  if (/^\/(?:server|data|src|api\/handler|package(?:-lock)?\.json|vite\.config|vercel\.json)/i.test(normalized)) return true;
+  const ext = path.extname(normalized).toLowerCase();
   if (BLOCKED_EXTS.has(ext)) return true;
   return false;
 }
@@ -118,8 +122,8 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(404, buildSecurityHeaders(req));
         return res.end('Not found');
       }
-      const upPath = path.join(PUBLIC_UPLOADS, safeName);
-      if (upPath.startsWith(PUBLIC_UPLOADS) && fs.existsSync(upPath) && fs.statSync(upPath).isFile()) {
+      const upPath = path.resolve(PUBLIC_UPLOADS, safeName);
+      if (upPath.startsWith(PUBLIC_UPLOADS + path.sep) && fs.existsSync(upPath) && fs.statSync(upPath).isFile()) {
         return serveStaticFile(req, upPath, res, { isUpload: true });
       }
       res.writeHead(404, buildSecurityHeaders(req));
@@ -134,8 +138,8 @@ const server = http.createServer(async (req, res) => {
       isAdmin = true;
     }
 
-    const resolved = path.normalize(path.join(DIST_DIR, targetRel));
-    if (!resolved.startsWith(DIST_DIR)) {
+    const resolved = path.resolve(DIST_DIR, '.' + targetRel.replace(/\\/g, '/'));
+    if (!resolved.startsWith(DIST_DIR + path.sep)) {
       res.writeHead(403, buildSecurityHeaders(req));
       return res.end('Forbidden');
     }

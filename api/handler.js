@@ -5,7 +5,28 @@ export default async function handler(req, res) {
     // Reconstruct the exact original /api/... pathname + query string from Vercel's rewrite
     const incoming = new URL(req.url || '/', 'http://localhost');
     const forwardedPath = incoming.searchParams.get('__path');
-    if (forwardedPath && forwardedPath.startsWith('/api/')) {
+    if (forwardedPath !== null) {
+      let decoded = '';
+      try {
+        decoded = decodeURIComponent(forwardedPath);
+      } catch {
+        decoded = '';
+      }
+      if (
+        !decoded ||
+        !/^\/api\/[a-zA-Z0-9/_-]*$/.test(decoded) ||
+        decoded.includes('..') ||
+        decoded.includes('//') ||
+        /[\x00-\x1f\x7f\\]/.test(decoded)
+      ) {
+        res.writeHead(400, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-store'
+        });
+        res.end(JSON.stringify({ error: 'Invalid API path' }));
+        return;
+      }
       incoming.searchParams.delete('__path');
       const rest = incoming.searchParams.toString();
       req.url = rest ? `${forwardedPath}?${rest}` : forwardedPath;

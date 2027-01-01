@@ -130,14 +130,17 @@ export function recordVisitor(visitorId, isPageView = false) {
     store.visitors.seenByDay[day] = [];
   }
 
+  // Hash visitor ID so raw session/tracking cookies are never stored on disk
+  const hashedVid = crypto.createHash('sha256').update(String(visitorId)).digest('hex').slice(0, 20);
+
   let dirty = false;
   if (isPageView) {
     store.visitors.daily[day].views = (store.visitors.daily[day].views || 0) + 1;
     dirty = true;
   }
 
-  if (!store.visitors.seenByDay[day].includes(visitorId)) {
-    store.visitors.seenByDay[day].push(visitorId);
+  if (store.visitors.seenByDay[day].length < 20000 && !store.visitors.seenByDay[day].includes(hashedVid)) {
+    store.visitors.seenByDay[day].push(hashedVid);
     store.visitors.daily[day].visitors = (store.visitors.daily[day].visitors || 0) + 1;
     store.visitors.total = (store.visitors.total || 0) + 1;
     dirty = true;

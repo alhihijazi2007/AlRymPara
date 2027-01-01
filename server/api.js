@@ -15,14 +15,17 @@ const CSRF_COOKIE = 'alrym_csrf';
 const VISITOR_COOKIE = 'alrym_vid';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const MAX_FAILED_ATTEMPTS = 5;
+const MAX_GLOBAL_FAILED_LOGINS = 25;
 const LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
+const MAX_ORDERS_STORE = 5000;
 
 const IS_PROD = () => Boolean(process.env.VERCEL) || process.env.NODE_ENV === 'production';
 
 // In-memory brute-force & sliding-window rate limit stores (note: per-instance on serverless)
 const loginAttempts = new Map();
 const rateLimitBuckets = new Map();
+let globalLoginFails = { count: 0, firstAttempt: 0, lockedUntil: 0 };
 let warnedLegacyPlaintext = false;
 
 // =========================================================================
@@ -60,7 +63,8 @@ function verifyScryptHash(input, stored) {
   const p = Number(parts[3]);
   const salt = parts[4];
   const expectedHex = parts[5];
-  if (!Number.isInteger(N) || N < 1024 || N > 65536 || !salt || !expectedHex) return false;
+  if (!Number.isInteger(N) || N < 1024 || N > 65536 || !Number.isInteger(r) || r < 1 || r > 16 || !Number.isInteger(p) || p < 1 || p > 4) return false;
+  if (!/^[a-f0-9]{16,64}$/i.test(salt) || !/^[a-f0-9]{128}$/i.test(expectedHex)) return false;
   try {
     const derived = crypto.scryptSync(input, salt, expectedHex.length / 2, { N, r, p });
     const expected = Buffer.from(expectedHex, 'hex');
@@ -150,7 +154,7 @@ function generateCsrfToken(sessionId = 'pre') {
   return signPayload({ sid: sessionId, nonce: crypto.randomBytes(12).toString('hex'), exp: Date.now() + SESSION_TTL_MS, typ: 'csrf' });
 }
 
-function verifyCsrfPair(req) {
+function verifyCsrfPair(req, expectedSid) {
   const cookies = parseCookies(req);
   const cookieToken = cookies[CSRF_COOKIE];
   const headerToken = String(req.headers['x-csrf-token'] || '');
@@ -159,7 +163,9 @@ function verifyCsrfPair(req) {
   const b = Buffer.from(headerToken, 'utf8');
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
   const parsed = verifySignedPayload(cookieToken);
-  return Boolean(parsed && parsed.typ === 'csrf');
+  if (!parsed || parsed.typ !== 'csrf') return false;
+  if (expectedSid && parsed.sid !== expectedSid) return false;
+  return true;
 }
 
 // =========================================================================
@@ -200,8 +206,16 @@ function buildCookie(name, value, { maxAgeSec, httpOnly = true, req }) {
 }
 
 function getClientIp(req) {
-  const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return xf || req.socket?.remoteAddress || 'unknown';
+  // Only trust forwarded IP headers behind a verified proxy (Vercel or explicit TRUST_PROXY=true)
+  if (process.env.VERCEL || process.env.TRUST_PROXY === 'true') {
+    const vIp = String(req.headers['x-vercel-forwarded-for'] || '').split(',')[0].trim();
+    if (vIp) return vIp;
+    const realIp = String(req.headers['x-real-ip'] || '').trim();
+    if (realIp) return realIp;
+    const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    if (xf) return xf;
+  }
+  return req.socket?.remoteAddress || 'unknown';
 }
 
 function getAllowedOrigins(req) {
@@ -307,6 +321,8 @@ function sendJson(req, res, status, data, extraHeaders = {}, isAdminRoute = fals
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self), payment=()',
+    'X-DNS-Prefetch-Control': 'off',
+    'X-Permitted-Cross-Domain-Policies': 'none',
     ...extraHeaders
   };
   if (isHttpsRequest(req) || IS_PROD()) {
@@ -322,8 +338,16 @@ function sendJson(req, res, status, data, extraHeaders = {}, isAdminRoute = fals
 function readJsonBody(req, maxBytes = 6 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     if (req.body !== undefined && req.body !== null) {
-      if (typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return resolve(req.body);
+      if (typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+        if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > maxBytes) {
+          return reject(Object.assign(new Error('Payload too large'), { status: 413 }));
+        }
+        return resolve(req.body);
+      }
       const rawText = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body);
+      if (Buffer.byteLength(rawText, 'utf8') > maxBytes) {
+        return reject(Object.assign(new Error('Payload too large'), { status: 413 }));
+      }
       if (!rawText) return resolve({});
       try {
         return resolve(JSON.parse(rawText));
@@ -333,16 +357,21 @@ function readJsonBody(req, maxBytes = 6 * 1024 * 1024) {
     }
     const chunks = [];
     let total = 0;
+    let settled = false;
     req.on('data', (chunk) => {
+      if (settled) return;
       total += chunk.length;
       if (total > maxBytes) {
+        settled = true;
         reject(Object.assign(new Error('Payload too large'), { status: 413 }));
-        req.destroy();
+        req.resume();
         return;
       }
       chunks.push(chunk);
     });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       const text = Buffer.concat(chunks).toString('utf8');
       if (!text) return resolve({});
       try {
@@ -351,7 +380,9 @@ function readJsonBody(req, maxBytes = 6 * 1024 * 1024) {
         reject(Object.assign(new Error('Invalid JSON body'), { status: 400 }));
       }
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (!settled) { settled = true; reject(err); }
+    });
   });
 }
 
@@ -370,16 +401,57 @@ function sanitizeControlChars(str) {
   return String(str || '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim();
 }
 
+function hasValidImageMagicBytes(mime, buf) {
+  if (!buf || !buf.length) return false;
+  if (mime === 'image/png') return buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  if (mime === 'image/jpeg') return buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (mime === 'image/webp') return buf.length >= 12 && buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP';
+  return false;
+}
+
 function isSafeImagePath(val) {
   if (!val || typeof val !== 'string') return false;
   const trimmed = val.trim();
-  if (trimmed.startsWith('/')) return !trimmed.startsWith('//') && !trimmed.includes('..');
-  if (/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) return trimmed.length <= 2 * 1024 * 1024;
+  if (trimmed.startsWith('/')) return !trimmed.startsWith('//') && !trimmed.includes('..') && !trimmed.includes('\\');
+  const dm = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(trimmed);
+  if (dm) {
+    if (trimmed.length > 2 * 1024 * 1024) return false;
+    return hasValidImageMagicBytes(dm[1], Buffer.from(dm[2], 'base64'));
+  }
   try {
     const u = new URL(trimmed);
     return u.protocol === 'https:' || u.protocol === 'http:';
   } catch {
     return false;
+  }
+}
+
+function isSafeMapsUrl(val) {
+  if (!val) return true;
+  try {
+    const u = new URL(val);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    const host = u.hostname.toLowerCase();
+    const p = u.pathname.toLowerCase();
+    if (host === 'maps.google.com' || host === 'maps.app.goo.gl' || host === 'maps.apple.com' || host === 'waze.com' || host === 'www.waze.com' || host === 'openstreetmap.org' || host === 'www.openstreetmap.org') {
+      return true;
+    }
+    if ((host === 'google.com' || host === 'www.google.com' || host === 'goo.gl') && p.startsWith('/maps')) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function safeDecodeId(raw) {
+  try {
+    const decoded = decodeURIComponent(raw);
+    if (!decoded || decoded.length > 180 || /[\x00-\x1f\x7f]/.test(decoded)) return null;
+    return decoded;
+  } catch {
+    return null;
   }
 }
 
@@ -441,15 +513,7 @@ const publicOrderSchema = z.object({
   fulfillment: z.enum(['delivery', 'pickup']).optional().default('delivery'),
   city: optCleanText(80),
   address: optCleanText(240),
-  locationUrl: z.string().trim().max(320).optional().default('').refine((val) => {
-    if (!val) return true;
-    try {
-      const u = new URL(val);
-      return u.protocol === 'https:' || u.protocol === 'http:';
-    } catch {
-      return false;
-    }
-  }, 'Location link must be a valid URL'),
+  locationUrl: z.string().trim().max(320).optional().default('').refine(isSafeMapsUrl, 'Please enter a valid Google Maps, Apple Maps, or Waze link'),
   paymentMethod: z.enum(['Cash on Delivery', 'Cash on Pickup', 'Whish Money']).optional().default('Cash on Delivery'),
   paymentCurrency: z.enum(['USD', 'LBP']).optional().default('USD'),
   notes: optCleanText(400),
@@ -713,11 +777,11 @@ export async function handleApiRequest(req, res) {
     return true;
   }
 
-  // Require application/json on body-bearing mutating routes
-  if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
+  // Require application/json strictly on body-bearing mutating routes (exempt bodyless logout)
+  if ((method === 'POST' || method === 'PUT' || method === 'PATCH') && pathname !== '/api/admin/logout') {
     const ct = String(req.headers['content-type'] || '').toLowerCase();
-    if (ct && !ct.includes('application/json')) {
-      logSecurityEvent('warn', 'content_type.rejected', { ip, path: pathname, ct });
+    if (!ct.includes('application/json')) {
+      logSecurityEvent('warn', 'content_type.rejected', { ip, path: pathname, ct: ct || 'missing' });
       return sendJson(req, res, 415, { error: 'Content-Type must be application/json.' }, corsHeaders, isAdminRoute);
     }
   }
@@ -856,6 +920,10 @@ export async function handleApiRequest(req, res) {
         createdAt: new Date().toISOString()
       };
       store.orders.unshift(order);
+      if (store.orders.length > MAX_ORDERS_STORE) {
+        logSecurityEvent('warn', 'store.orders.capped', { count: store.orders.length });
+        store.orders.length = MAX_ORDERS_STORE;
+      }
       saveStore(store);
       logSecurityEvent('info', 'order.created', { ip, orderId, fulfillment: order.fulfillment, itemCount: orderItems.length, total });
       return sendJson(req, res, 201, { ok: true, order }, corsHeaders);
@@ -895,6 +963,18 @@ export async function handleApiRequest(req, res) {
       }
 
       const now = Date.now();
+      if (loginAttempts.size > 5000) {
+        for (const [k, v] of loginAttempts.entries()) {
+          if ((!v.lockedUntil || v.lockedUntil <= now) && now - v.firstAttempt > ATTEMPT_WINDOW_MS) {
+            loginAttempts.delete(k);
+          }
+        }
+      }
+      if (globalLoginFails.lockedUntil > now) {
+        const retrySec = Math.ceil((globalLoginFails.lockedUntil - now) / 1000);
+        logSecurityEvent('warn', 'auth.login.global_locked', { ip, retrySec });
+        return sendJson(req, res, 429, { error: 'Login temporarily locked due to suspicious activity. Try again later.' }, { ...corsHeaders, 'Retry-After': String(retrySec) }, true);
+      }
       const attempt = loginAttempts.get(ip);
       if (attempt && attempt.lockedUntil && attempt.lockedUntil > now) {
         const retrySec = Math.ceil((attempt.lockedUntil - now) / 1000);
@@ -914,6 +994,16 @@ export async function handleApiRequest(req, res) {
       if (!parsed.success) return sendJson(req, res, 400, formatZodError(parsed.error), corsHeaders, true);
 
       if (!verifyAdminPassword(parsed.data.password)) {
+        // Track global failed attempts across all IPs to stop distributed / spoofed-IP brute force
+        if (now - globalLoginFails.firstAttempt > ATTEMPT_WINDOW_MS) {
+          globalLoginFails = { count: 1, firstAttempt: now, lockedUntil: 0 };
+        } else {
+          globalLoginFails.count += 1;
+          if (globalLoginFails.count >= MAX_GLOBAL_FAILED_LOGINS) {
+            globalLoginFails.lockedUntil = now + LOCKOUT_MS;
+          }
+        }
+
         const current = (!attempt || now - attempt.firstAttempt > ATTEMPT_WINDOW_MS)
           ? { count: 1, firstAttempt: now, lockedUntil: 0 }
           : { ...attempt, count: attempt.count + 1 };
@@ -938,6 +1028,7 @@ export async function handleApiRequest(req, res) {
       }
 
       loginAttempts.delete(ip);
+      globalLoginFails = { count: 0, firstAttempt: 0, lockedUntil: 0 };
       const sessionId = crypto.randomBytes(24).toString('hex');
       const expiresAt = now + SESSION_TTL_MS;
       const signed = signSessionToken(sessionId, expiresAt);
@@ -976,7 +1067,7 @@ export async function handleApiRequest(req, res) {
       const sid = requireAdmin(req, res, corsHeaders);
       if (!sid) return true;
 
-      if (isMutating && !verifyCsrfPair(req)) {
+      if (isMutating && !verifyCsrfPair(req, sid)) {
         logSecurityEvent('warn', 'csrf.rejected', { ip, reason: 'missing_or_invalid_token', path: pathname, method });
         return sendJson(req, res, 403, { error: 'Invalid or missing CSRF token. Refresh the page and try again.' }, corsHeaders, true);
       }
@@ -1064,7 +1155,8 @@ export async function handleApiRequest(req, res) {
       }
 
       if (pathname.startsWith('/api/admin/products/') && method === 'PUT') {
-        const id = decodeURIComponent(pathname.slice('/api/admin/products/'.length));
+        const id = safeDecodeId(pathname.slice('/api/admin/products/'.length));
+        if (!id) return sendJson(req, res, 400, { error: 'Invalid product ID.' }, corsHeaders, true);
         const raw = await readJsonBody(req);
         const parsed = productSchema.safeParse(raw);
         if (!parsed.success) return sendJson(req, res, 400, formatZodError(parsed.error), corsHeaders, true);
@@ -1096,7 +1188,8 @@ export async function handleApiRequest(req, res) {
       }
 
       if (pathname.startsWith('/api/admin/products/') && method === 'DELETE') {
-        const id = decodeURIComponent(pathname.slice('/api/admin/products/'.length));
+        const id = safeDecodeId(pathname.slice('/api/admin/products/'.length));
+        if (!id) return sendJson(req, res, 400, { error: 'Invalid product ID.' }, corsHeaders, true);
         const store = getStore();
         const idx = store.products.findIndex((p) => p.id === id);
         if (idx === -1) return sendJson(req, res, 404, { error: 'Product not found.' }, corsHeaders, true);
@@ -1151,7 +1244,8 @@ export async function handleApiRequest(req, res) {
       }
 
       if (pathname.startsWith('/api/admin/orders/') && method === 'PATCH') {
-        const id = decodeURIComponent(pathname.slice('/api/admin/orders/'.length));
+        const id = safeDecodeId(pathname.slice('/api/admin/orders/'.length));
+        if (!id) return sendJson(req, res, 400, { error: 'Invalid order ID.' }, corsHeaders, true);
         const raw = await readJsonBody(req, 16 * 1024);
         const parsed = orderStatusSchema.safeParse(raw);
         if (!parsed.success) return sendJson(req, res, 400, formatZodError(parsed.error), corsHeaders, true);
@@ -1167,7 +1261,8 @@ export async function handleApiRequest(req, res) {
       }
 
       if (pathname.startsWith('/api/admin/orders/') && method === 'DELETE') {
-        const id = decodeURIComponent(pathname.slice('/api/admin/orders/'.length));
+        const id = safeDecodeId(pathname.slice('/api/admin/orders/'.length));
+        if (!id) return sendJson(req, res, 400, { error: 'Invalid order ID.' }, corsHeaders, true);
         const store = getStore();
         const idx = store.orders.findIndex((o) => o.id === id);
         if (idx === -1) return sendJson(req, res, 404, { error: 'Order not found.' }, corsHeaders, true);
