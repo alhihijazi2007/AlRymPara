@@ -1898,7 +1898,7 @@
   <!-- Admin Fatoura / Invoice Modal -->
   <div class="modal-dialog fatoura-modal" id="fatouraModal" role="dialog" aria-modal="true" aria-hidden="true">
     <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-      <h3 style="margin:0;">Order Fatoura</h3>
+      <h3 style="margin:0;">Order Checkout</h3>
       <button class="slide-close" id="closeFatouraModal" type="button" aria-label="Close">&times;</button>
     </div>
     <div id="adminFatouraContent"></div>
@@ -2575,7 +2575,7 @@
         document.getElementById('adminFatouraContent').innerHTML =
           '<div class="adm-fatoura-sheet">' +
             '<div class="adm-fatoura-head">' +
-              '<div><strong style="font-family:var(--font-brand); font-size:15px; letter-spacing:0.06em;">' + esc(state.settings.storeName || 'AL-RYM PARA') + '</strong><div class="prod-meta">Official Order Fatoura</div></div>' +
+              '<div><strong style="font-family:var(--font-brand); font-size:15px; letter-spacing:0.06em;">' + esc(state.settings.storeName || 'AL-RYM PARA') + '</strong><div class="prod-meta">Order Checkout Summary</div></div>' +
               '<div style="text-align:right;"><strong style="font-size:14px;">#' + esc(o.id) + '</strong><div class="prod-meta">' + esc(dateStr) + '</div></div>' +
             '</div>' +
             '<div class="adm-fatoura-grid">' +
@@ -2646,7 +2646,7 @@
                   }).join('') +
                 '</select></td>' +
                 '<td style="text-align:right; white-space:nowrap;">' +
-                  '<button class="btn btn-sm" type="button" data-view-fatoura="' + esc(o.id) + '" style="margin-right:6px;">Fatoura</button>' +
+                  '<button class="btn btn-sm" type="button" data-view-fatoura="' + esc(o.id) + '" style="margin-right:6px;">Order</button>' +
                   (compact ? '' : '<button class="btn btn-sm btn-ghost-danger" type="button" data-del-order="' + esc(o.id) + '">Delete</button>') +
                 '</td>' +
               '</tr>'

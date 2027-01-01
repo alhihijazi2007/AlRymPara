@@ -2307,13 +2307,42 @@
     /* 3-Step Order Progress Strip */
     .order-steps {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
+      grid-template-columns: 0.78fr 0.9fr 1.32fr;
+      gap: 4px;
       padding: 4px;
       border-radius: 999px;
       background: rgba(30, 50, 39, 0.06);
       border: 1px solid rgba(30, 50, 39, 0.08);
       flex: 0 0 auto;
+    }
+
+    .bag-wa-btn {
+      appearance: none;
+      width: 100%;
+      height: 42px;
+      border-radius: 999px;
+      border: 1px solid rgba(27, 107, 70, 0.34);
+      background: rgba(27, 107, 70, 0.08);
+      color: #134E33;
+      font-family: var(--font-brand);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .bag-wa-btn:hover:not(:disabled) {
+      background: rgba(27, 107, 70, 0.14);
+      border-color: #1B6B46;
+    }
+
+    .bag-wa-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
     }
 
     .order-step-btn {
@@ -3920,6 +3949,18 @@
         grid-template-columns: 1fr;
       }
 
+      .order-step-btn {
+        font-size: 10.5px;
+        gap: 4px;
+        padding: 6px 4px;
+      }
+
+      .order-step-btn .step-num {
+        width: 15px;
+        height: 15px;
+        font-size: 9px;
+      }
+
       .fatoura-head {
         flex-direction: column;
         align-items: flex-start;
@@ -4653,7 +4694,7 @@
         <span class="step-num">2</span><span>Details</span>
       </button>
       <button class="order-step-btn" type="button" data-step-nav="fatoura" role="tab">
-        <span class="step-num">3</span><span>Fatoura</span>
+        <span class="step-num">3</span><span>Order Checkout</span>
       </button>
     </div>
 
@@ -4668,6 +4709,10 @@
         <button class="drawer-back-btn" id="drawerBackBtn" type="button" style="display:none;">&larr; Back</button>
         <button class="pill pill-dark drawer-primary-btn" id="reserveBtn" type="button">Proceed to Checkout &rarr;</button>
       </div>
+      <button class="bag-wa-btn" id="bagWhatsappBtn" type="button" style="display:none;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.87 9.87 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.5 2 12.04 2zm5.79 14.07c-.24.67-1.42 1.29-1.97 1.36-.51.07-1.15.1-1.85-.12-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.29-5.06-4.49-.15-.2-1.21-1.61-1.21-3.07 0-1.46.77-2.18 1.04-2.48.27-.3.59-.37.79-.37h.57c.18 0 .43-.07.67.51.24.59.84 2.05.91 2.2.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.39-.44.52-.15.15-.3.31-.13.6.17.3.77 1.27 1.66 2.06 1.14 1.01 2.1 1.33 2.4 1.48.3.15.47.12.64-.07.17-.2.74-.86.94-1.16.2-.3.4-.25.67-.15.27.1 1.73.81 2.03.96.3.15.49.22.57.34.07.12.07.72-.17 1.39z"/></svg>
+        Order on WhatsApp &rarr;
+      </button>
     </div>
 
     <datalist id="lbAreasList">
@@ -7513,7 +7558,7 @@
         city: savedCust.city || '',
         address: savedCust.address || '',
         locationUrl: savedCust.locationUrl || '',
-        paymentMethod: savedCust.paymentMethod || 'Cash on Delivery',
+        paymentMethod: (savedCust.paymentMethod && savedCust.paymentMethod !== 'Card on Delivery') ? savedCust.paymentMethod : 'Cash on Delivery',
         paymentCurrency: savedCust.paymentCurrency === 'LBP' ? 'LBP' : 'USD',
         notes: ''
       };
@@ -7610,7 +7655,7 @@
 
         if (orderStep === 'bag') drawerTitle.textContent = 'Your Al-Rym Para Bag';
         else if (orderStep === 'checkout') drawerTitle.textContent = 'Checkout & Delivery';
-        else drawerTitle.textContent = 'Official Fatoura';
+        else drawerTitle.textContent = 'Order Checkout';
       }
 
       function formatFatouraDate(isoStr) {
@@ -7625,11 +7670,36 @@
         });
       }
 
+      function buildBagWhatsAppText() {
+        var cur = storeSettings.currency || '$';
+        var totals = getBagTotals();
+        var lines = [];
+        lines.push('Hello ' + (storeSettings.storeName || 'Al-Rym Para') + ', I would like to order:');
+        lines.push('----------------------------');
+        bag.forEach(function (entry, idx) {
+          var pr = getItemPricing(entry.item);
+          var pricePart = pr.isPriced ? ' — ' + fmtCurrencyVal(pr.unit * entry.qty, cur) : ' — Confirm price';
+          lines.push((idx + 1) + '. ' + entry.item.name + (entry.item.vol ? ' (' + entry.item.vol + ')' : '') + ' × ' + entry.qty + pricePart);
+        });
+        lines.push('----------------------------');
+        lines.push('Type: ' + (totals.isPickup ? 'In-Store Pickup (Free)' : 'Home Delivery'));
+        if (!totals.hasUnpriced || totals.subtotal > 0) {
+          lines.push('Subtotal: ' + fmtCurrencyVal(totals.subtotal, cur) + (totals.hasUnpriced ? ' + unpriced items' : ''));
+        }
+        lines.push('Delivery: ' + (totals.isPickup || totals.deliveryFee === 0 ? 'FREE' : fmtCurrencyVal(totals.deliveryFee, cur)));
+        if (totals.hasUnpriced && totals.subtotal === 0) {
+          lines.push('Total: Confirmed on WhatsApp');
+        } else {
+          lines.push('Estimated Total: ' + fmtCurrencyVal(totals.total, cur) + (totals.hasUnpriced ? ' + unpriced items' : ''));
+        }
+        return lines.join('\n');
+      }
+
       function buildFatouraText(order) {
         var cur = order.currency || storeSettings.currency || '$';
         var lines = [];
-        lines.push('AL-RYM PARA — OFFICIAL FATOURA');
-        lines.push('Invoice: #' + order.id);
+        lines.push('AL-RYM PARA — ORDER CHECKOUT');
+        lines.push('Order: #' + order.id);
         lines.push('Date: ' + formatFatouraDate(order.createdAt));
         lines.push('Status: ' + (order.status || 'Pending Confirmation'));
         lines.push('----------------------------');
@@ -7670,7 +7740,7 @@
             lastCard =
               '<div class="last-fatoura-card">' +
                 '<div>' +
-                  '<strong>Last Fatoura #' + escapeHtml(lastOrder.id) + '</strong>' +
+                  '<strong>Last Order #' + escapeHtml(lastOrder.id) + '</strong>' +
                   '<span>' + escapeHtml(lastOrder.customerName || '') + ' · ' + escapeHtml(formatFatouraDate(lastOrder.createdAt)) + '</span>' +
                 '</div>' +
                 '<button class="fatoura-sec-btn" type="button" id="openLastFatouraBtn" style="height:34px; padding:0 14px;">View</button>' +
@@ -7681,7 +7751,7 @@
               '<div class="bag-empty-icon">' +
                 '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>' +
               '</div>' +
-              '<div>Your bag is currently empty.<br />Browse Avène, La Roche-Posay, SVR, Ducray &amp; Bioderma to build your order and receive an instant fatoura.</div>' +
+              '<div>Your bag is currently empty.<br />Browse Avène, La Roche-Posay, SVR, Ducray &amp; Bioderma to build your order and complete your order checkout.</div>' +
               lastCard +
             '</div>'
           );
@@ -7802,9 +7872,12 @@
             ]
           : [
               { id: 'Cash on Delivery', label: 'Cash on Delivery', sub: 'Pay at your door' },
-              { id: 'Whish Money', label: 'Whish Money', sub: 'Easy transfer' },
-              { id: 'Card on Delivery', label: 'Card on Delivery', sub: 'POS machine' }
+              { id: 'Whish Money', label: 'Whish Money', sub: 'Easy transfer' }
             ];
+        if (payOpt === 'Card on Delivery') {
+          payOpt = isPickup ? 'Cash on Pickup' : 'Cash on Delivery';
+          checkoutState.paymentMethod = payOpt;
+        }
 
         var isCash = payOpt.indexOf('Cash') === 0;
 
@@ -7819,12 +7892,12 @@
             '<div class="co-row-2">' +
               '<div class="co-field">' +
                 '<label for="coName">Full Name <span class="req">*</span></label>' +
-                '<input class="co-input" id="coName" type="text" autocomplete="name" maxlength="100" placeholder="e.g. Maya Haddad" value="' + escapeHtml(checkoutState.customerName) + '" aria-invalid="' + (checkoutErrors.customerName ? 'true' : 'false') + '" />' +
+                '<input class="co-input" id="coName" type="text" autocomplete="name" maxlength="100" value="' + escapeHtml(checkoutState.customerName) + '" aria-invalid="' + (checkoutErrors.customerName ? 'true' : 'false') + '" />' +
                 errHtml('customerName') +
               '</div>' +
               '<div class="co-field">' +
                 '<label for="coPhone">Phone / WhatsApp <span class="req">*</span></label>' +
-                '<input class="co-input" id="coPhone" type="tel" autocomplete="tel" maxlength="24" placeholder="e.g. 81 865 489" value="' + escapeHtml(checkoutState.customerPhone) + '" aria-invalid="' + (checkoutErrors.customerPhone ? 'true' : 'false') + '" />' +
+                '<input class="co-input" id="coPhone" type="tel" autocomplete="tel" maxlength="24" value="' + escapeHtml(checkoutState.customerPhone) + '" aria-invalid="' + (checkoutErrors.customerPhone ? 'true' : 'false') + '" />' +
                 errHtml('customerPhone') +
               '</div>' +
             '</div>' +
@@ -7915,7 +7988,7 @@
         }).join('');
 
         return (
-          '<div class="fatoura-banner">&#10003; Order #' + escapeHtml(order.id) + ' confirmed! Your Fatoura is ready below.</div>' +
+          '<div class="fatoura-banner">&#10003; Order #' + escapeHtml(order.id) + ' confirmed! Your order checkout is ready below.</div>' +
           '<article class="fatoura-sheet" id="fatouraSheet">' +
             '<div class="fatoura-head">' +
               '<div class="fatoura-brand">' +
@@ -7934,7 +8007,7 @@
                 '</div>' +
               '</div>' +
               '<div class="fatoura-stamp">' +
-                '<span class="fatoura-stamp-pill">FATOURA / INVOICE</span>' +
+                '<span class="fatoura-stamp-pill">ORDER CHECKOUT</span>' +
                 '<span class="fatoura-order-id">#' + escapeHtml(order.id) + '</span>' +
                 '<span class="fatoura-date">' + escapeHtml(formatFatouraDate(order.createdAt)) + '</span>' +
               '</div>' +
@@ -7968,16 +8041,18 @@
               ? '<div class="co-breakdown-note" style="text-align:center;">Unpriced items (TBD) will be confirmed by our pharmacist before delivery dispatch.</div>'
               : '') +
 
-            '<div class="fatoura-foot-note">Thank you for choosing ' + escapeHtml(storeSettings.storeName || 'AL-RYM PARA') + '.<br />Please keep invoice <strong>#' + escapeHtml(order.id) + '</strong> for reference &amp; delivery confirmation.</div>' +
+            '<div class="fatoura-foot-note">Thank you for choosing ' + escapeHtml(storeSettings.storeName || 'AL-RYM PARA') + '.<br />Please keep order <strong>#' + escapeHtml(order.id) + '</strong> for reference &amp; delivery confirmation.</div>' +
           '</article>' +
 
           '<div class="fatoura-actions">' +
             '<button class="fatoura-sec-btn" type="button" id="printFatouraBtn">&#128424; Print / Save PDF</button>' +
-            '<button class="fatoura-sec-btn" type="button" id="copyFatouraBtn">&#128203; Copy Fatoura</button>' +
+            '<button class="fatoura-sec-btn" type="button" id="copyFatouraBtn">&#128203; Copy Order</button>' +
             '<button class="fatoura-sec-btn is-full" type="button" id="newOrderBtn">Continue Shopping</button>' +
           '</div>'
         );
       }
+
+      var bagWhatsappBtn = document.getElementById('bagWhatsappBtn');
 
       function renderDrawerFooter(totals) {
         if (orderStep === 'bag') {
@@ -7997,6 +8072,10 @@
 
           reserveBtn.disabled = totals.qty === 0;
           reserveBtn.textContent = 'Proceed to Checkout \u2192';
+          if (bagWhatsappBtn) {
+            bagWhatsappBtn.style.display = totals.qty > 0 ? 'inline-flex' : 'none';
+            bagWhatsappBtn.disabled = totals.qty === 0;
+          }
         } else if (orderStep === 'checkout') {
           drawerSummaryRow.style.display = 'flex';
           drawerBackBtn.style.display = 'inline-flex';
@@ -8006,12 +8085,14 @@
             : fmtCurrencyVal(totals.total) + (totals.hasUnpriced ? ' + TBD' : '');
           drawerTotal.textContent = coTotalTxt;
           reserveBtn.disabled = isSubmittingOrder || totals.qty === 0;
-          reserveBtn.textContent = isSubmittingOrder ? 'Generating Fatoura…' : 'Confirm Order & Get Fatoura \u2192';
+          reserveBtn.textContent = isSubmittingOrder ? 'Processing order…' : 'Confirm Order Checkout \u2192';
+          if (bagWhatsappBtn) bagWhatsappBtn.style.display = 'none';
         } else {
           drawerSummaryRow.style.display = 'none';
           drawerBackBtn.style.display = 'none';
           reserveBtn.disabled = !(activeFatouraOrder || lastOrder);
-          reserveBtn.textContent = 'Send Fatoura on WhatsApp \u2192';
+          reserveBtn.textContent = 'Send Order on WhatsApp \u2192';
+          if (bagWhatsappBtn) bagWhatsappBtn.style.display = 'none';
         }
       }
 
@@ -8173,15 +8254,15 @@
             if (!order) return;
             var text = buildFatouraText(order);
             var done = function () {
-              copyBtn.textContent = '\u2713 Copied Fatoura';
-              setTimeout(function () { copyBtn.textContent = '\uD83D\uDCCB Copy Fatoura'; }, 1800);
+              copyBtn.textContent = '\u2713 Copied Order';
+              setTimeout(function () { copyBtn.textContent = '\uD83D\uDCCB Copy Order'; }, 1800);
             };
             if (navigator.clipboard && navigator.clipboard.writeText) {
               navigator.clipboard.writeText(text).then(done).catch(function () {
-                window.prompt('Copy your Fatoura:', text);
+                window.prompt('Copy your order:', text);
               });
             } else {
-              window.prompt('Copy your Fatoura:', text);
+              window.prompt('Copy your order:', text);
             }
           });
         }
@@ -8786,6 +8867,19 @@
       setInterval(function () {
         if (document.visibilityState === 'visible') trackVisitor(false);
       }, 30000);
+
+      if (bagWhatsappBtn) {
+        bagWhatsappBtn.addEventListener('click', function () {
+          if (bag.length === 0) return;
+          var waNum = String(storeSettings.whatsappNumber || '96181865489').replace(/[^0-9]/g, '');
+          var waUrl = 'https://wa.me/' + waNum + '?text=' + encodeURIComponent(buildBagWhatsAppText());
+          window.open(waUrl, '_blank', 'noopener,noreferrer');
+          bagWhatsappBtn.textContent = 'Opening WhatsApp \u2713';
+          setTimeout(function () {
+            if (orderStep === 'bag') bagWhatsappBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.87 9.87 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.5 2 12.04 2zm5.79 14.07c-.24.67-1.42 1.29-1.97 1.36-.51.07-1.15.1-1.85-.12-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.29-5.06-4.49-.15-.2-1.21-1.61-1.21-3.07 0-1.46.77-2.18 1.04-2.48.27-.3.59-.37.79-.37h.57c.18 0 .43-.07.67.51.24.59.84 2.05.91 2.2.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.39-.44.52-.15.15-.3.31-.13.6.17.3.77 1.27 1.66 2.06 1.14 1.01 2.1 1.33 2.4 1.48.3.15.47.12.64-.07.17-.2.74-.86.94-1.16.2-.3.4-.25.67-.15.27.1 1.73.81 2.03.96.3.15.49.22.57.34.07.12.07.72-.17 1.39z"/></svg> Order on WhatsApp \u2192';
+          }, 1500);
+        });
+      }
 
       reserveBtn.addEventListener('click', function () {
         if (orderStep === 'bag') {

@@ -233,7 +233,7 @@ const publicOrderSchema = z.object({
       return false;
     }
   }, 'Location link must be a valid URL'),
-  paymentMethod: z.enum(['Cash on Delivery', 'Cash on Pickup', 'Whish Money', 'Card on Delivery']).optional().default('Cash on Delivery'),
+  paymentMethod: z.enum(['Cash on Delivery', 'Cash on Pickup', 'Whish Money']).optional().default('Cash on Delivery'),
   paymentCurrency: z.enum(['USD', 'LBP']).optional().default('USD'),
   notes: z.string().trim().max(400).optional().default(''),
   items: z.array(orderItemInputSchema).min(1, 'Order must contain at least one item').max(50)
