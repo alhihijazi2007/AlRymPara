@@ -11,8 +11,9 @@ dist/
 .env.*
 !.env.example
 
-# Runtime database & local uploads
+# Runtime database, backups & local uploads
 data/
+backups/
 public/images/uploads/
 
 # OS & editor files

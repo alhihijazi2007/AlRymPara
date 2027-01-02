@@ -1618,11 +1618,11 @@
           <div class="panel-card">
             <div class="panel-head">
               <div class="toolbar">
-                <input class="input" id="prodSearchInput" type="search" placeholder="Search by name or brand…" />
-                <select class="select" id="prodCategoryFilter">
+                <input class="input" id="prodSearchInput" type="search" aria-label="Search products by name or brand" placeholder="Search by name or brand…" />
+                <select class="select" id="prodCategoryFilter" aria-label="Filter products by brand or category">
                   <option value="All">All Brands / Categories</option>
                 </select>
-                <select class="select" id="prodStockFilter">
+                <select class="select" id="prodStockFilter" aria-label="Filter products by stock status">
                   <option value="all">All Stock Status</option>
                   <option value="in">In Stock</option>
                   <option value="low">Low Stock</option>
@@ -1652,8 +1652,8 @@
           <div class="panel-card">
             <div class="panel-head">
               <div class="toolbar">
-                <input class="input" id="orderSearchInput" type="search" placeholder="Search Order ID or customer…" />
-                <select class="select" id="orderStatusFilter">
+                <input class="input" id="orderSearchInput" type="search" aria-label="Search orders by ID or customer name" placeholder="Search Order ID or customer…" />
+                <select class="select" id="orderStatusFilter" aria-label="Filter orders by status">
                   <option value="All">All Statuses</option>
                   <option value="Pending">Pending</option>
                   <option value="Processing">Processing</option>
@@ -1803,7 +1803,7 @@
           <div class="toggle-row">
             <span style="font-size:13px; font-weight:600;" id="prodInStockText">In Stock</span>
             <label class="switch">
-              <input id="prodInStock" type="checkbox" checked />
+              <input id="prodInStock" type="checkbox" aria-label="Product in stock status" checked />
               <span class="switch-track"></span>
             </label>
           </div>
@@ -1822,7 +1822,7 @@
           <div style="display:flex; flex-direction:column; gap:8px;">
             <input class="input" id="prodImage" required placeholder="/images/uploads/... or https://..." style="height:40px;" />
             <label class="btn btn-sm" style="align-self:flex-start; cursor:pointer;">
-              <input id="prodImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+              <input id="prodImageFile" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload product image file" hidden />
               <span id="uploadLabel">Upload Image File</span>
             </label>
           </div>
@@ -2688,7 +2688,7 @@
                 '<td style="max-width:240px; white-space:normal; font-size:12.5px; color:var(--ink-soft);">' + esc(itemSummary) + (o.notes ? '<div class="prod-meta" style="margin-top:3px;">Note: ' + esc(o.notes) + '</div>' : '') + '</td>' +
                 '<td><strong>' + (o.hasUnpricedItems && Number(o.subtotal || 0) === 0 ? 'TBD' : fmtMoney(o.total)) + '</strong>' + (o.deliveryFee > 0 ? '<div class="prod-meta">+' + esc(fmtMoney(o.deliveryFee)) + ' deliv.</div>' : '') + '</td>' +
                 '<td style="white-space:nowrap;">' + esc(dateStr) + '</td>' +
-                '<td><select class="order-status-select" data-order-status="' + esc(o.id) + '" data-status="' + esc(o.status) + '">' +
+                '<td><select class="order-status-select" aria-label="Order status for ' + esc(o.id) + '" data-order-status="' + esc(o.id) + '" data-status="' + esc(o.status) + '">' +
                   ['Pending', 'Processing', 'Completed', 'Cancelled'].map(function (s) {
                     return '<option value="' + s + '"' + (o.status === s ? ' selected' : '') + '>' + s + '</option>';
                   }).join('') +

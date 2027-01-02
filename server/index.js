@@ -71,7 +71,7 @@ function isBlockedPath(urlPath) {
   if (normalized.includes('\0')) return true;
   const parts = normalized.split('/').filter(Boolean);
   if (parts.some((p) => p.startsWith('.') || p === '..')) return true;
-  if (/^\/(?:server|data|src|supabase|api\/handler|package(?:-lock)?\.json|vite\.config|vercel\.json)/i.test(normalized)) return true;
+  if (/^\/(?:server|data|src|supabase|scripts|docs|backups|api\/handler|package(?:-lock)?\.json|vite\.config|vercel\.json)/i.test(normalized)) return true;
   const ext = path.extname(normalized).toLowerCase();
   if (BLOCKED_EXTS.has(ext)) return true;
   return false;
