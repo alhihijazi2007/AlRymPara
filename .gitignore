@@ -4,8 +4,10 @@ node_modules/
 # Build output
 dist/
 
-# Environment & secrets (NEVER commit)
+# Isolated secrets folder & env files (NEVER commit to GitHub)
 .env
+.env/
+.env/*
 .env.*
 !.env.example
 

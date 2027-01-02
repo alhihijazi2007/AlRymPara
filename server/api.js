@@ -13,6 +13,9 @@ const UPLOADS_DIR = path.join(ROOT_DIR, 'public', 'images', 'uploads');
 const SESSION_COOKIE = 'alrym_admin_session';
 const CSRF_COOKIE = 'alrym_csrf';
 const VISITOR_COOKIE = 'alrym_vid';
+const MY_ORDERS_COOKIE = 'alrym_my_orders';
+const MY_ORDERS_TTL_SEC = 30 * 24 * 60 * 60; // 30 days for customer's own order receipts
+const MAX_MY_ORDERS_COOKIE_IDS = 20;
 const SESSION_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours max active tab session
 const MAX_FAILED_ATTEMPTS = 5;
 const MAX_GLOBAL_FAILED_LOGINS = 25;
@@ -22,11 +25,51 @@ const MAX_ORDERS_STORE = 5000;
 
 const IS_PROD = () => Boolean(process.env.VERCEL) || process.env.NODE_ENV === 'production';
 
-// In-memory brute-force & sliding-window rate limit stores (note: per-instance on serverless)
+// In-memory brute-force, sliding-window rate limits & hard daily spend/quota caps
 const loginAttempts = new Map();
 const rateLimitBuckets = new Map();
+let dailyQuotas = { day: todayKey(), requests: 0, orders: 0, uploads: 0 };
 let globalLoginFails = { count: 0, firstAttempt: 0, lockedUntil: 0 };
 let warnedLegacyPlaintext = false;
+
+function getDailyQuotaCaps() {
+  const toPos = (raw, fallback) => {
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
+  };
+  return {
+    maxRequests: toPos(process.env.API_DAILY_MAX_REQUESTS, 10000),
+    maxOrders: toPos(process.env.API_DAILY_MAX_ORDERS, 200),
+    maxUploads: toPos(process.env.API_DAILY_MAX_UPLOADS, 100)
+  };
+}
+
+function getDailyQuotaBucket() {
+  const day = todayKey();
+  if (dailyQuotas.day !== day) {
+    dailyQuotas = { day, requests: 0, orders: 0, uploads: 0 };
+  }
+  return dailyQuotas;
+}
+
+function secondsUntilUtcMidnight() {
+  const now = new Date();
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0);
+  return Math.max(60, Math.ceil((next - now.getTime()) / 1000));
+}
+
+function readOwnOrderIds(req) {
+  const cookies = parseCookies(req);
+  const raw = cookies[MY_ORDERS_COOKIE];
+  const parsed = verifySignedPayload(raw);
+  if (!parsed || parsed.typ !== 'my_orders' || !Array.isArray(parsed.ids)) return [];
+  return parsed.ids.filter((id) => typeof id === 'string' && /^AR-[0-9]+$/.test(id)).slice(0, MAX_MY_ORDERS_COOKIE_IDS);
+}
+
+function signOwnOrderIds(ids) {
+  const unique = [...new Set(ids.filter((id) => typeof id === 'string' && /^AR-[0-9]+$/.test(id)))].slice(0, MAX_MY_ORDERS_COOKIE_IDS);
+  return signPayload({ typ: 'my_orders', ids: unique, exp: Date.now() + MY_ORDERS_TTL_SEC * 1000 });
+}
 
 // =========================================================================
 // STRUCTURED SECURITY AUDIT LOGGER (NEVER logs passwords, cookies, or tokens)
@@ -787,9 +830,52 @@ export async function handleApiRequest(req, res) {
   }
 
   try {
+    // Hard global daily API request quota cap (prevents runaway traffic/billing spikes)
+    const quota = getDailyQuotaBucket();
+    const caps = getDailyQuotaCaps();
+    quota.requests += 1;
+    if (quota.requests > caps.maxRequests) {
+      logSecurityEvent('warn', 'quota.daily_exceeded', { ip, kind: 'requests', count: quota.requests, cap: caps.maxRequests });
+      return sendJson(req, res, 429, { error: 'Daily API request limit reached. Please try again tomorrow.' }, { ...corsHeaders, 'Retry-After': String(secondsUntilUtcMidnight()) }, isAdminRoute);
+    }
+
     // -----------------------------------------------------------------------
-    // PUBLIC STOREFRONT ENDPOINTS
+    // PUBLIC STOREFRONT ENDPOINTS (ZERO cross-user personal data exposed!)
     // -----------------------------------------------------------------------
+    if (pathname === '/api/my-orders' && method === 'GET') {
+      const rl = checkRateLimit(`pub-my-orders:${ip}`, 30, 60 * 1000);
+      if (!rl.allowed) {
+        logSecurityEvent('warn', 'rate_limit.exceeded', { ip, path: pathname });
+        return sendJson(req, res, 429, { error: 'Too many requests.' }, { ...corsHeaders, 'Retry-After': String(rl.retrySec) });
+      }
+      // Strictly reject any attempt to query another user's order via URL params
+      for (const forbidden of ['id', 'orderId', 'order_id', 'phone', 'customerPhone', 'name', 'customerName', 'email']) {
+        if (parsedUrl.searchParams.has(forbidden)) {
+          logSecurityEvent('warn', 'isolation.rejected', { ip, path: pathname, param: forbidden });
+          return sendJson(req, res, 403, { error: 'You can only view orders placed from your own browser.' }, corsHeaders);
+        }
+      }
+      const ownIds = new Set(readOwnOrderIds(req));
+      if (ownIds.size === 0) {
+        return sendJson(req, res, 200, { orders: [] }, corsHeaders);
+      }
+      const store = getStore();
+      const mine = store.orders
+        .filter((o) => ownIds.has(o.id))
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      return sendJson(req, res, 200, { orders: mine }, corsHeaders);
+    }
+
+    if (pathname === '/api/orders' && method === 'GET') {
+      logSecurityEvent('warn', 'isolation.rejected', { ip, path: pathname });
+      return sendJson(req, res, 403, { error: 'Access denied. Orders are private.' }, corsHeaders);
+    }
+
+    if (pathname.startsWith('/api/orders/') && method === 'GET') {
+      logSecurityEvent('warn', 'isolation.rejected', { ip, path: pathname });
+      return sendJson(req, res, 403, { error: 'Access denied. Orders are private.' }, corsHeaders);
+    }
+
     if (pathname === '/api/products' && method === 'GET') {
       const rl = checkRateLimit(`pub-products:${ip}`, 120, 60 * 1000);
       if (!rl.allowed) {
@@ -837,6 +923,12 @@ export async function handleApiRequest(req, res) {
       if (!rl.allowed) {
         logSecurityEvent('warn', 'rate_limit.exceeded', { ip, path: pathname });
         return sendJson(req, res, 429, { error: 'Too many orders submitted recently. Please wait a few minutes.' }, { ...corsHeaders, 'Retry-After': String(rl.retrySec) });
+      }
+      const quota = getDailyQuotaBucket();
+      const caps = getDailyQuotaCaps();
+      if (quota.orders >= caps.maxOrders) {
+        logSecurityEvent('warn', 'quota.daily_exceeded', { ip, kind: 'orders', count: quota.orders, cap: caps.maxOrders });
+        return sendJson(req, res, 429, { error: 'Daily online order limit reached. Please send your order on WhatsApp.' }, { ...corsHeaders, 'Retry-After': String(secondsUntilUtcMidnight()) });
       }
       const raw = await readJsonBody(req, 64 * 1024);
       const parsed = publicOrderSchema.safeParse(raw);
@@ -925,8 +1017,15 @@ export async function handleApiRequest(req, res) {
         store.orders.length = MAX_ORDERS_STORE;
       }
       saveStore(store);
+      quota.orders += 1;
+      // Bind this order ID strictly to the submitting browser's signed HttpOnly cookie
+      const existingOwnIds = readOwnOrderIds(req);
+      const ownToken = signOwnOrderIds([order.id, ...existingOwnIds]);
       logSecurityEvent('info', 'order.created', { ip, orderId, fulfillment: order.fulfillment, itemCount: orderItems.length, total });
-      return sendJson(req, res, 201, { ok: true, order }, corsHeaders);
+      return sendJson(req, res, 201, { ok: true, order }, {
+        ...corsHeaders,
+        'Set-Cookie': buildCookie(MY_ORDERS_COOKIE, ownToken, { maxAgeSec: MY_ORDERS_TTL_SEC, httpOnly: true, req })
+      });
     }
 
     // -----------------------------------------------------------------------
@@ -1200,11 +1299,18 @@ export async function handleApiRequest(req, res) {
       }
 
       if (pathname === '/api/admin/upload' && method === 'POST') {
+        const quota = getDailyQuotaBucket();
+        const caps = getDailyQuotaCaps();
+        if (quota.uploads >= caps.maxUploads) {
+          logSecurityEvent('warn', 'quota.daily_exceeded', { ip, kind: 'uploads', count: quota.uploads, cap: caps.maxUploads });
+          return sendJson(req, res, 429, { error: 'Daily upload limit reached. Try again tomorrow.' }, { ...corsHeaders, 'Retry-After': String(secondsUntilUtcMidnight()) }, true);
+        }
         const raw = await readJsonBody(req, 6 * 1024 * 1024);
         const parsed = uploadSchema.safeParse(raw);
         if (!parsed.success) return sendJson(req, res, 400, formatZodError(parsed.error), corsHeaders, true);
         try {
           const url = validateAndSaveImageUpload(parsed.data.dataUrl, parsed.data.filename);
+          quota.uploads += 1;
           logSecurityEvent('info', 'admin.upload.ok', { ip });
           return sendJson(req, res, 201, { ok: true, url }, corsHeaders, true);
         } catch (err) {
